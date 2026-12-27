@@ -1,1 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAMMAD PAPA // Holographic Command Deck</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #02040a;
+      --card: rgba(10, 14, 26, 0.68);
+      --card-solid: #090d18;
+      --border: rgba(255, 255, 255, 0.08);
+      --cyan: #00f5d4;
+      --sky: #38bdf8;
+      --violet: #9d4edd;
+      --pink: #ff2a85;
+      --green: #00ff88;
+      --amber: #ffb800;
+      --red: #ff4d6d;
+      --text: #f8fafc;
+      --muted: #8494ad;
+      --font-ui: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 3D Cyber Horizon + Aurora Background */
+    #space-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .aurora-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(700px circle at 12% 8%, rgba(0, 245, 212, 0.14), transparent 55%),
+        radial-gradient(620px circle at 88% 12%, rgba(157, 78, 221, 0.16), transparent 55%),
+        radial-gradient(720px circle at 70% 92%, rgba(255, 42, 133, 0.12), transparent 55%);
+      filter: blur(24px);
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 18px 20px 34px;
+    }
+
+    /* Floating Holographic Top Dock */
+    .dock {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 22px;
+      border-radius: 22px;
+      background: rgba(9, 13, 25, 0.72);
+      backdrop-filter: blur(26px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    /* 3D Plasma Core Orb */
+    .core-orb {
+      position: relative;
+      width: 50px;
+      height: 50px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(0, 245, 212, 0.18), rgba(157, 78, 221, 0.22));
+      border: 1px solid rgba(0, 245, 212, 0.45);
+      box-shadow: 0 0 30px rgba(0, 245, 212, 0.25);
+      overflow: hidden;
+    }
+
+    .core-orb::before {
+      content: "";
+      position: absolute;
+      width: 150%;
+      height: 150%;
+      background: conic-gradient(from 0deg, transparent, var(--cyan), var(--violet), var(--pink), transparent);
+      animation: spin 4s linear infinite;
+      opacity: 0.45;
+    }
+
+    .core-orb-inner {
+      position: relative;
+      z-index: 1;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: #060913;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: 1px;
+      background: linear-gradient(135deg, #070b17, #0e162b);
+      color: var(--cyan);
+      text-shadow: 0 0 12px rgba(0, 245, 212, 0.7);
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .brand-name {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: 3.5px;
+      background: linear-gradient(90deg, #ffffff 0%, var(--cyan) 42%, var(--violet) 75%, var(--pink) 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shine 5s linear infinite;
+      line-height: 1.1;
+    }
+
+    @keyframes shine { to { background-position: 200% center; } }
+
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+    .brand-tag b { color: var(--cyan); }
+
+    .dock-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hud-chip {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 13px;
+      padding: 7px 14px;
+      min-width: 90px;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .hud-chip:hover { transform: translateY(-2px); border-color: rgba(0, 245, 212, 0.35); }
+    .hud-chip .k { font-family: var(--font-mono); font-size: 0.6rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+    .hud-chip .v { font-family: var(--font-mono); font-size: 1.06rem; font-weight: 700; margin-top: 1px; }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--muted);
+    }
+    .live-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .live-pill.running { color: var(--green); border-color: rgba(0, 255, 136, 0.5); background: rgba(0, 255, 136, 0.1); box-shadow: 0 0 24px rgba(0, 255, 136, 0.25); }
+    .live-pill.running .dot { background: var(--green); box-shadow: 0 0 12px var(--green); animation: pulse 1s infinite; }
+    .live-pill.stopping { color: var(--amber); border-color: rgba(255, 184, 0, 0.5); background: rgba(255, 184, 0, 0.1); }
+    .live-pill.stopping .dot { background: var(--amber); }
+
+    @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.45); opacity: 0.4; } }
+
+    /* Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: 455px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) { .bento { grid-template-columns: 1fr; } }
+
+    .col { display: flex; flex-direction: column; gap: 20px; }
+
+    /* Spotlight Glass Card */
+    .glass-card {
+      position: relative;
+      background: var(--card);
+      backdrop-filter: blur(26px) saturate(145%);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      --mx: 50%;
+      --my: 50%;
+    }
+
+    .glass-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(420px circle at var(--mx) var(--my), rgba(0, 245, 212, 0.09), transparent 50%);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .glass-card:hover::before { opacity: 1; }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .sec-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    .sec-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(0, 245, 212, 0.25), rgba(157, 78, 221, 0.25));
+      border: 1px solid rgba(0, 245, 212, 0.45);
+      color: #fff;
+      font-size: 0.75rem;
+    }
+
+    /* Scanner Dropzone */
+    .scanner-drop {
+      position: relative;
+      border: 1.5px dashed rgba(0, 245, 212, 0.35);
+      border-radius: 16px;
+      padding: 24px 16px;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(0, 245, 212, 0.05), rgba(157, 78, 221, 0.03));
+      cursor: pointer;
+      overflow: hidden;
+      transition: all 0.22s ease;
+    }
+
+    .scanner-drop::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      top: -10%;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      box-shadow: 0 0 14px var(--cyan);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .scanner-drop:hover::after, .scanner-drop.dragover::after {
+      opacity: 0.9;
+      animation: scan 1.6s linear infinite;
+    }
+
+    @keyframes scan { 0% { top: 0%; } 100% { top: 100%; } }
+
+    .scanner-drop:hover, .scanner-drop.dragover {
+      border-color: var(--cyan);
+      background: rgba(0, 245, 212, 0.1);
+      box-shadow: 0 0 32px rgba(0, 245, 212, 0.18);
+      transform: translateY(-2px);
+    }
+
+    .scanner-drop input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .drop-glyph {
+      width: 42px;
+      height: 42px;
+      margin: 0 auto 9px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: rgba(0, 245, 212, 0.12);
+      border: 1px solid rgba(0, 245, 212, 0.35);
+      color: var(--cyan);
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+    .seg {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .seg button.active { background: rgba(0, 245, 212, 0.2); color: var(--cyan); font-weight: 700; }
+
+    .pool-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .pool-stat {
+      background: rgba(3, 6, 14, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 9px 6px;
+      text-align: center;
+    }
+    .pool-stat .n { font-family: var(--font-mono); font-size: 1.12rem; font-weight: 700; }
+    .pool-stat .t { font-size: 0.64rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+
+    /* Form Controls */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .tag-pill {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      letter-spacing: 0.6px;
+    }
+    .tag-pill.craftland { background: rgba(0, 245, 212, 0.16); color: var(--cyan); border: 1px solid rgba(0, 245, 212, 0.35); }
+    .tag-pill.br { background: rgba(0, 255, 136, 0.16); color: var(--green); border: 1px solid rgba(0, 255, 136, 0.35); }
+    .tag-pill.err { background: rgba(255, 77, 109, 0.16); color: var(--red); border: 1px solid rgba(255, 77, 109, 0.35); }
+
+    input[type="text"], input[type="number"], textarea {
+      width: 100%;
+      background: rgba(4, 7, 16, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 11px 13px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.16s, box-shadow 0.16s;
+    }
+    input:focus, textarea:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(0, 245, 212, 0.15);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+    .chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .chip:hover { border-color: var(--cyan); color: var(--cyan); background: rgba(0, 245, 212, 0.09); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 13px;
+      padding: 11px 16px;
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      letter-spacing: 0.5px;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-ignite {
+      position: relative;
+      width: 100%;
+      padding: 15px 22px;
+      font-size: 1.02rem;
+      color: #020611;
+      background: linear-gradient(120deg, var(--cyan), var(--green), var(--sky), var(--cyan));
+      background-size: 250% auto;
+      box-shadow: 0 10px 34px rgba(0, 245, 212, 0.35);
+      overflow: hidden;
+    }
+    .btn-ignite:hover:not(:disabled) {
+      background-position: right center;
+      transform: translateY(-2px);
+      box-shadow: 0 14px 40px rgba(0, 245, 212, 0.52);
+    }
+
+    .btn-stop {
+      background: rgba(255, 77, 109, 0.14);
+      color: #ff758f;
+      border: 1px solid rgba(255, 77, 109, 0.4);
+      padding: 9px 16px;
+      font-size: 0.82rem;
+    }
+    .btn-stop.armed {
+      background: linear-gradient(135deg, #ff4d6d, #ff2a85);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 0 26px rgba(255, 42, 133, 0.5);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 7px 12px;
+      font-size: 0.76rem;
+      border-radius: 9px;
+    }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+
+    /* Telemetry HUD */
+    .hud-top {
+      display: grid;
+      grid-template-columns: 120px 1fr 200px;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .hud-top { grid-template-columns: 1fr; }
+    }
+
+    .ring-box {
+      position: relative;
+      width: 118px;
+      height: 118px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto;
+    }
+    .ring-svg { transform: rotate(-90deg); width: 118px; height: 118px; }
+    .ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.07); stroke-width: 8; }
+    .ring-fg {
+      fill: none;
+      stroke: url(#plasmaGrad);
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 283;
+      stroke-dashoffset: 283;
+      transition: stroke-dashoffset 0.4s ease;
+    }
+    .ring-label { position: absolute; text-align: center; font-family: var(--font-mono); }
+    .ring-label .pct { font-size: 1.25rem; font-weight: 800; color: var(--cyan); }
+    .ring-label .sub { font-size: 0.6rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+    .hud-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .hud-tile {
+      background: rgba(3, 6, 15, 0.66);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 13px;
+      padding: 10px 13px;
+    }
+    .hud-tile .k { font-family: var(--font-mono); font-size: 0.63rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; }
+    .hud-tile .v { font-family: var(--font-mono); font-size: 1.02rem; font-weight: 700; margin-top: 2px; }
+
+    .spark-card {
+      background: rgba(3, 6, 15, 0.66);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 14px;
+      padding: 10px 12px;
+      height: 118px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .spark-head { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.63rem; color: var(--muted); text-transform: uppercase; }
+    .spark-svg { width: 100%; height: 74px; overflow: visible; }
+
+    .meter-track {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      height: 7px;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink));
+      box-shadow: 0 0 14px rgba(0, 245, 212, 0.6);
+      transition: width 0.35s ease;
+    }
+
+    /* Console & History */
+    .tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .tab-btns { display: flex; gap: 6px; }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: rgba(0, 245, 212, 0.14);
+      border-color: rgba(0, 245, 212, 0.42);
+      color: var(--cyan);
+    }
+
+    .log-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .log-search { width: 150px !important; padding: 5px 10px !important; font-size: 0.72rem !important; border-radius: 8px !important; }
+
+    .terminal {
+      background: #02040a;
+      border: 1px solid rgba(0, 245, 212, 0.16);
+      border-radius: 14px;
+      height: 420px;
+      overflow-y: auto;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      line-height: 1.58;
+      box-shadow: inset 0 0 35px rgba(0, 0, 0, 0.75);
+    }
+
+    .log-line {
+      display: grid;
+      grid-template-columns: 70px 68px 1fr;
+      gap: 8px;
+      padding: 3px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+      word-break: break-word;
+    }
+    .log-time { color: #546885; }
+    .log-lvl { font-weight: 700; }
+    .lvl-OK, .lvl-SUCCESS { color: var(--green); }
+    .lvl-WARN, .lvl-WARNING { color: var(--amber); }
+    .lvl-ERROR, .lvl-ERR, .lvl-FAIL { color: var(--red); }
+    .lvl-INFO { color: var(--cyan); }
+
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 420px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+    }
+    table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.76rem; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.05); white-space: nowrap; }
+    th { background: rgba(0, 245, 212, 0.07); color: var(--cyan); font-weight: 700; position: sticky; top: 0; }
+
+    .tag { padding: 2px 8px; border-radius: 6px; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; }
+    .tag-ok { background: rgba(0, 255, 136, 0.14); color: var(--green); }
+    .tag-run { background: rgba(0, 245, 212, 0.15); color: var(--cyan); }
+    .tag-err { background: rgba(255, 77, 109, 0.15); color: var(--red); }
+    .tag-idle { background: rgba(255, 255, 255, 0.07); color: var(--muted); }
+
+    .footer {
+      margin-top: 22px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 1.8px;
+    }
+    .footer b { color: var(--cyan); }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 10, 0.82);
+      backdrop-filter: blur(12px);
+      z-index: 50;
+      display: none;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%;
+      max-width: 780px;
+      background: var(--card-solid);
+      border: 1px solid rgba(0, 245, 212, 0.4);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.8);
+    }
+
+    .toast-box { position: fixed; bottom: 22px; right: 22px; z-index: 80; display: flex; flex-direction: column; gap: 8px; }
+    .toast {
+      background: #0b1324;
+      border: 1px solid rgba(0, 245, 212, 0.45);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: 13px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+      animation: slideIn 0.2s ease;
+    }
+    .toast.err { border-color: rgba(255, 77, 109, 0.7); color: #ff8fa3; }
+    .toast.ok { border-color: rgba(0, 255, 136, 0.7); color: var(--green); }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="aurora-layer"></div>
+  <canvas id="space-canvas"></canvas>
+
+  <div class="shell">
+    <!-- TOP DOCK -->
+    <header class="dock">
+      <div class="brand">
+        <div class="core-orb">
+          <div class="core-orb-inner">HP</div>
+        </div>
+        <div>
+          <div class="brand-name">HAMMAD PAPA</div>
+          <div class="brand-tag">HOLOGRAPHIC COMMAND DECK // <b>ENGINE V2</b></div>
+        </div>
+      </div>
+
+      <div class="dock-metrics">
+        <div class="hud-chip">
+          <div class="k">Accounts</div>
+          <div class="v" id="kpi-accounts">0</div>
+        </div>
+        <div class="hud-chip">
+          <div class="k">Joined</div>
+          <div class="v" id="kpi-joined" style="color:var(--green)">0/0</div>
+        </div>
+        <div class="hud-chip">
+          <div class="k">Points</div>
+          <div class="v" id="kpi-points" style="color:var(--cyan)">0</div>
+        </div>
+        <div class="hud-chip">
+          <div class="k">Likes</div>
+          <div class="v" id="kpi-likes" style="color:var(--pink)">0</div>
+        </div>
+        <div class="live-pill" id="runner-pill">
+          <span class="dot"></span>
+          <span id="runner-pill-text">IDLE</span>
+        </div>
+        <button class="btn btn-stop" id="btn-stop-top" onclick="stopSession()" disabled>STOP</button>
+      </div>
+    </header>
+
+    <div class="bento">
+      <!-- LEFT COLUMN -->
+      <div class="col">
+        <!-- ACCOUNT VAULT -->
+        <section class="glass-card">
+          <div class="card-head">
+            <div class="sec-title"><span class="sec-num">01</span> Account Vault</div>
+            <div class="seg">
+              <button type="button" id="mode-replace" class="active" onclick="setUploadMode('replace')">Replace</button>
+              <button type="button" id="mode-append" onclick="setUploadMode('append')">Append</button>
+            </div>
+          </div>
+
+          <div class="scanner-drop" id="dropzone">
+            <input type="file" id="account-file" accept=".json,.txt" />
+            <div class="drop-glyph">⇪</div>
+            <div style="font-weight:700; font-size:0.98rem; margin-bottom:4px;">
+              Drop <span style="color:var(--cyan)">account.json</span> or <span style="color:var(--green)">accounts.txt</span>
+            </div>
+            <div style="font-family:var(--font-mono); font-size:0.71rem; color:var(--muted);">
+              click to browse · JSON array or uid:pass / uid|pass
+            </div>
+          </div>
+
+          <div class="row-between" style="margin-top: 12px;">
+            <button class="btn btn-ghost" type="button" onclick="togglePaste()">Paste Raw JSON / TXT</button>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-ghost" type="button" onclick="openAccountsModal()">Inspect Pool</button>
+              <button class="btn btn-ghost" type="button" onclick="clearAccounts()" style="color:#ff8fa3;">Clear</button>
+            </div>
+          </div>
+
+          <div id="paste-box" class="hidden" style="margin-top:10px;">
+            <textarea id="raw-accounts" rows="4" placeholder='[{"uid":"123456","password":"abc"}] or 123456:abc'></textarea>
+            <button class="btn btn-ghost" type="button" onclick="uploadRawAccounts()" style="margin-top:8px; width:100%; border-color:var(--cyan); color:var(--cyan);">Import Pasted Accounts</button>
+          </div>
+
+          <div class="pool-bar">
+            <div class="pool-stat"><div class="n" id="pool-total" style="color:var(--cyan)">0</div><div class="t">Total</div></div>
+            <div class="pool-stat"><div class="n" id="pool-idle" style="color:var(--text)">0</div><div class="t">Idle</div></div>
+            <div class="pool-stat"><div class="n" id="pool-playing" style="color:var(--green)">0</div><div class="t">Playing</div></div>
+            <div class="pool-stat"><div class="n" id="pool-offline" style="color:var(--amber)">0</div><div class="t">Offline</div></div>
+          </div>
+        </section>
+
+        <!-- MISSION LAUNCHER -->
+        <section class="glass-card">
+          <div class="card-head">
+            <div class="sec-title"><span class="sec-num">02</span> Mission Launcher</div>
+            <span class="tag-pill" id="map-type-badge">ENTER MAP CODE</span>
+          </div>
+
+          <form id="run-form" class="form-grid" onsubmit="startSession(event)">
+            <div class="field full">
+              <label for="map-code">Map Code (6-char BR or 36-char Craftland)</label>
+              <input type="text" id="map-code" placeholder="e.g. #FREEFIRE... or 6-char BR code" required oninput="detectMapType()" />
+            </div>
+
+            <div class="field full">
+              <label for="rounds">
+                <span>Rounds per Account</span>
+                <span style="color:var(--cyan); font-family:var(--font-mono); font-size:0.7rem;">KITNA ROUND?</span>
+              </label>
+              <input type="number" id="rounds" value="1" min="1" max="999999999" required />
+              <div class="chips">
+                <button type="button" class="chip" onclick="setRounds(1)">1x</button>
+                <button type="button" class="chip" onclick="setRounds(5)">5x</button>
+                <button type="button" class="chip" onclick="setRounds(10)">10x</button>
+                <button type="button" class="chip" onclick="setRounds(25)">25x</button>
+                <button type="button" class="chip" onclick="setRounds(50)">50x</button>
+                <button type="button" class="chip" onclick="setRounds(100)">100x</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="match-time">Match Duration (sec)</label>
+              <input type="number" id="match-time" value="150" min="10" max="86400" step="1" required />
+              <div class="chips">
+                <button type="button" class="chip" onclick="setDuration(60)">60s</button>
+                <button type="button" class="chip" onclick="setDuration(150)">150s</button>
+                <button type="button" class="chip" onclick="setDuration(300)">300s</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="delay">Delay Between Rounds (s)</label>
+              <input type="number" id="delay" value="3" min="0" max="86400" step="0.5" required />
+              <div class="chips">
+                <button type="button" class="chip" onclick="setDelay(0)">0s</button>
+                <button type="button" class="chip" onclick="setDelay(3)">3s</button>
+                <button type="button" class="chip" onclick="setDelay(5)">5s</button>
+              </div>
+            </div>
+
+            <div class="field full">
+              <label for="concurrency">
+                <span>Parallel Accounts (Concurrency)</span>
+                <span class="tag-pill" id="conc-val-pill">100 THREADS</span>
+              </label>
+              <input type="range" id="concurrency-range" min="1" max="1000" value="100" oninput="syncConc(this.value)" />
+              <input type="number" id="concurrency" value="100" min="1" max="1000" required oninput="syncConc(this.value)" />
+            </div>
+
+            <div class="field full" style="margin-top:4px;">
+              <button type="submit" class="btn btn-ignite" id="btn-start">
+                <span>⚡ INITIATE LAUNCH</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="col">
+        <section class="glass-card">
+          <div class="card-head">
+            <div class="sec-title"><span class="sec-num">◈</span> Holographic Telemetry</div>
+            <span class="tag-pill" id="run-id-badge">STANDBY</span>
+          </div>
+
+          <div class="hud-top">
+            <div class="ring-box">
+              <svg class="ring-svg" viewBox="0 0 100 100">
+                <defs>
+                  <linearGradient id="plasmaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#00f5d4" />
+                    <stop offset="50%" stop-color="#9d4edd" />
+                    <stop offset="100%" stop-color="#ff2a85" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-bg" cx="50" cy="50" r="45"></circle>
+                <circle class="ring-fg" id="ring-fg" cx="50" cy="50" r="45"></circle>
+              </svg>
+              <div class="ring-label">
+                <div class="pct" id="ring-pct">0%</div>
+                <div class="sub">Joined</div>
+              </div>
+            </div>
+
+            <div class="hud-grid">
+              <div class="hud-tile">
+                <div class="k">Map / Mode</div>
+                <div class="v" id="tel-map" style="font-size:0.84rem; overflow:hidden; text-overflow:ellipsis;">—</div>
+              </div>
+              <div class="hud-tile">
+                <div class="k">Joined / Bots</div>
+                <div class="v" id="tel-joined" style="color:var(--green)">0 / 0</div>
+              </div>
+              <div class="hud-tile">
+                <div class="k">Rounds · Points</div>
+                <div class="v" id="tel-rounds" style="color:var(--cyan)">0 · 0 pts</div>
+              </div>
+              <div class="hud-tile">
+                <div class="k">Started At</div>
+                <div class="v" id="tel-started" style="font-size:0.84rem;">—</div>
+              </div>
+            </div>
+
+            <div class="spark-card">
+              <div class="spark-head">
+                <span>Live Pulse</span>
+                <span id="spark-latest" style="color:var(--cyan)">0</span>
+              </div>
+              <svg class="spark-svg" viewBox="0 0 180 70" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="rgba(0,245,212,0.35)" />
+                    <stop offset="100%" stop-color="rgba(0,245,212,0)" />
+                  </linearGradient>
+                </defs>
+                <polygon id="spark-area" fill="url(#sparkFill)" points="0,70 180,70"></polygon>
+                <polyline id="spark-line" fill="none" stroke="#00f5d4" stroke-width="2.2" points="0,68 180,68"></polyline>
+              </svg>
+            </div>
+          </div>
+
+          <div class="meter-track">
+            <div class="meter-fill" id="join-progress"></div>
+          </div>
+          <div class="row-between" style="font-family:var(--font-mono); font-size:0.72rem; color:var(--muted); margin-bottom:14px;">
+            <span id="tel-status-msg">Ready. Upload accounts and launch a session.</span>
+            <span id="tel-pct">0%</span>
+          </div>
+
+          <!-- TABS -->
+          <div class="tabs">
+            <div class="tab-btns">
+              <button type="button" class="tab-btn active" id="tab-btn-logs" onclick="switchTab('logs')">LIVE STREAM</button>
+              <button type="button" class="tab-btn" id="tab-btn-history" onclick="switchTab('history')">RUN HISTORY</button>
+            </div>
+            <div class="log-toolbar" id="log-controls">
+              <input type="text" id="log-search" class="log-search" placeholder="Search logs..." oninput="renderLogs()" />
+              <button type="button" class="chip" id="lvl-all" onclick="setLevelFilter('ALL')" style="color:var(--cyan); border-color:rgba(0,245,212,0.45);">ALL</button>
+              <button type="button" class="chip" id="lvl-ok" onclick="setLevelFilter('OK')">OK</button>
+              <button type="button" class="chip" id="lvl-err" onclick="setLevelFilter('ERR')">ERR</button>
+              <button type="button" class="chip" id="btn-autoscroll" onclick="toggleAutoScroll()" style="color:var(--green); border-color:rgba(0,255,136,0.45);">Auto: ON</button>
+              <button type="button" class="chip" onclick="clearLogs()">Clear</button>
+            </div>
+          </div>
+
+          <div class="terminal" id="log-terminal">
+            <div class="log-line">
+              <span class="log-time">--:--:--</span>
+              <span class="log-lvl lvl-INFO">INFO</span>
+              <span>HAMMAD PAPA Holographic Command Deck online.</span>
+            </div>
+          </div>
+
+          <div class="table-wrap hidden" id="history-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Map</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Joined</th>
+                  <th>Rounds</th>
+                  <th>Points</th>
+                  <th>Started</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <b>HAMMAD PAPA</b> // HOLOGRAPHIC AUTOMATION ENGINE // RAILWAY EDITION
+    </footer>
+  </div>
+
+  <!-- ACCOUNT POOL MODAL -->
+  <div class="modal-backdrop" id="accounts-modal" onclick="if(event.target===this) closeAccountsModal()">
+    <div class="modal">
+      <div class="row-between" style="margin-bottom:14px;">
+        <div class="sec-title">HAMMAD PAPA // Account Vault (up to 500)</div>
+        <button type="button" class="btn btn-ghost" onclick="closeAccountsModal()">Close</button>
+      </div>
+      <div class="table-wrap" style="max-height:380px;">
+        <table>
+          <thead>
+            <tr><th>#</th><th>UID</th><th>Status</th><th>Matches</th><th>Fails</th><th>Last Error</th></tr>
+          </thead>
+          <tbody id="accounts-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-box" id="toast-box"></div>
+
+  <script>
+    // Mouse Spotlight on Glass Cards
+    document.querySelectorAll('.glass-card').forEach(card => {
+      card.addEventListener('mousemove', e => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
+        card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
+      });
+    });
+
+    // 3D Starfield + Cyber Grid Canvas
+    (function initSpace() {
+      const c = document.getElementById('space-canvas');
+      const ctx = c.getContext('2d');
+      let w = 0, h = 0, stars = [];
+      function resize() {
+        w = c.width = window.innerWidth;
+        h = c.height = window.innerHeight;
+        stars = Array.from({ length: 85 }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.6 + 0.4,
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: (Math.random() - 0.5) * 0.25,
+          hue: Math.random() > 0.5 ? '0, 245, 212' : '157, 78, 221'
+        }));
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      function frame() {
+        ctx.clearRect(0, 0, w, h);
+        for (const s of stars) {
+          s.x += s.vx; s.y += s.vy;
+          if (s.x < 0) s.x = w; if (s.x > w) s.x = 0;
+          if (s.y < 0) s.y = h; if (s.y > h) s.y = 0;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${s.hue}, 0.65)`;
+          ctx.fill();
+        }
+        requestAnimationFrame(frame);
+      }
+      frame();
+    })();
+
+    let uploadMode = 'replace';
+    let autoScroll = true;
+    let concurrencyTouched = false;
+    let levelFilter = 'ALL';
+    let cachedLogs = [];
+    const sparkHistory = Array(24).fill(0);
+
+    function syncConc(val) {
+      concurrencyTouched = true;
+      const n = Math.max(1, Math.min(1000, parseInt(val || 1, 10)));
+      document.getElementById('concurrency').value = n;
+      document.getElementById('concurrency-range').value = n;
+      document.getElementById('conc-val-pill').textContent = n + ' THREADS';
+    }
+
+    function toast(msg, type = 'ok') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      el.className = 'toast ' + (type === 'err' ? 'err' : 'ok');
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    function setUploadMode(mode) {
+      uploadMode = mode;
+      document.getElementById('mode-replace').classList.toggle('active', mode === 'replace');
+      document.getElementById('mode-append').classList.toggle('active', mode === 'append');
+    }
+
+    function togglePaste() { document.getElementById('paste-box').classList.toggle('hidden'); }
+    function setRounds(n) { document.getElementById('rounds').value = n; }
+    function setDuration(n) { document.getElementById('match-time').value = n; }
+    function setDelay(n) { document.getElementById('delay').value = n; }
+
+    function setLevelFilter(lvl) {
+      levelFilter = lvl;
+      ['all', 'ok', 'err'].forEach(k => {
+        const btn = document.getElementById('lvl-' + k);
+        const active = k.toUpperCase() === lvl;
+        btn.style.color = active ? 'var(--cyan)' : 'var(--muted)';
+        btn.style.borderColor = active ? 'rgba(0,245,212,0.45)' : 'rgba(255,255,255,0.1)';
+      });
+      renderLogs();
+    }
+
+    function detectMapType() {
+      const raw = document.getElementById('map-code').value.trim().replace(/^#+/, '').trim();
+      const badge = document.getElementById('map-type-badge');
+      let code = raw;
+      if (code.toUpperCase().startsWith('FREEFIRE')) code = code.slice(8).split('/')[0];
+      if (!raw) { badge.textContent = 'ENTER MAP CODE'; badge.className = 'tag-pill'; }
+      else if (code.length === 36) { badge.textContent = 'CRAFTLAND · 36 CHAR'; badge.className = 'tag-pill craftland'; }
+      else if (code.length === 6) { badge.textContent = 'BR · 6 CHAR'; badge.className = 'tag-pill br'; }
+      else { badge.textContent = `${code.length} CHARS (NEED 6 OR 36)`; badge.className = 'tag-pill err'; }
+    }
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('account-file');
+    ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
+    dropzone.addEventListener('drop', e => { if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]); });
+    fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); fileInput.value = ''; });
+
+    async function uploadFile(file) {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('mode', uploadMode);
+      try {
+        const res = await fetch('/api/accounts/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
+        toast(`Imported ${data.imported} unique accounts (Total: ${data.total})`, 'ok');
+        concurrencyTouched = false;
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function uploadRawAccounts() {
+      const raw = document.getElementById('raw-accounts').value;
+      try {
+        const res = await fetch('/api/accounts/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ raw, mode: uploadMode }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Import failed');
+        toast(`Imported ${data.imported} accounts (Total: ${data.total})`, 'ok');
+        document.getElementById('raw-accounts').value = '';
+        document.getElementById('paste-box').classList.add('hidden');
+        concurrencyTouched = false;
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function clearAccounts() {
+      try {
+        const res = await fetch('/api/accounts/clear', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Could not clear');
+        toast('Account vault cleared', 'ok');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function startSession(e) {
+      e.preventDefault();
+      const payload = {
+        map_code: document.getElementById('map-code').value.trim(),
+        rounds: parseInt(document.getElementById('rounds').value, 10),
+        match_time: parseFloat(document.getElementById('match-time').value),
+        delay: parseFloat(document.getElementById('delay').value),
+        concurrency: parseInt(document.getElementById('concurrency').value, 10),
+      };
+      try {
+        const res = await fetch('/api/run/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Start failed');
+        toast(`Run #${data.run_id} launched · ${data.total_bots} bots (${data.kind})`, 'ok');
+        switchTab('logs');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function stopSession() {
+      try {
+        const res = await fetch('/api/run/stop', { method: 'POST' });
+        const data = await res.json();
+        toast(data.stopped ? 'Stop requested' : 'No active session', 'ok');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function clearLogs() {
+      await fetch('/api/logs/clear', { method: 'POST' });
+      refreshState();
+    }
+
+    function toggleAutoScroll() {
+      autoScroll = !autoScroll;
+      const btn = document.getElementById('btn-autoscroll');
+      btn.textContent = `Auto: ${autoScroll ? 'ON' : 'OFF'}`;
+      btn.style.color = autoScroll ? 'var(--green)' : 'var(--muted)';
+    }
+
+    function switchTab(tab) {
+      const isLogs = tab === 'logs';
+      document.getElementById('tab-btn-logs').classList.toggle('active', isLogs);
+      document.getElementById('tab-btn-history').classList.toggle('active', !isLogs);
+      document.getElementById('log-terminal').classList.toggle('hidden', !isLogs);
+      document.getElementById('log-controls').classList.toggle('hidden', !isLogs);
+      document.getElementById('history-panel').classList.toggle('hidden', isLogs);
+    }
+
+    function reuseMap(code) {
+      document.getElementById('map-code').value = code;
+      detectMapType();
+      toast(`Map code ${code} loaded`, 'ok');
+    }
+
+    async function openAccountsModal() {
+      document.getElementById('accounts-modal').classList.add('open');
+      const res = await fetch('/api/accounts');
+      const data = await res.json();
+      const body = document.getElementById('accounts-body');
+      if (!data.accounts.length) {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No accounts uploaded yet.</td></tr>';
+        return;
+      }
+      body.innerHTML = data.accounts.map((a, idx) => {
+        const cls = a.status === 'online' ? 'tag-ok' : a.status === 'offline' ? 'tag-err' : 'tag-idle';
+        return `<tr>
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(a.uid)}</td>
+          <td><span class="tag ${cls}">${escapeHtml(a.status)}</span></td>
+          <td>${a.matches_joined || 0}</td>
+          <td>${a.fail_streak || 0}</td>
+          <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.last_error || '—')}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function closeAccountsModal() { document.getElementById('accounts-modal').classList.remove('open'); }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function updateSparkline(val) {
+      sparkHistory.push(val);
+      if (sparkHistory.length > 24) sparkHistory.shift();
+      const max = Math.max(1, ...sparkHistory);
+      const pts = sparkHistory.map((v, i) => {
+        const x = (i / (sparkHistory.length - 1)) * 180;
+        const y = 66 - (v / max) * 58;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      document.getElementById('spark-line').setAttribute('points', pts);
+      document.getElementById('spark-area').setAttribute('points', `0,70 ${pts} 180,70`);
+      document.getElementById('spark-latest').textContent = val;
+    }
+
+    function renderLogs() {
+      const term = document.getElementById('log-terminal');
+      const q = (document.getElementById('log-search').value || '').trim().toLowerCase();
+      const filtered = cachedLogs.filter(l => {
+        const lvl = String(l.level || '').toUpperCase();
+        if (levelFilter === 'OK' && !['OK', 'SUCCESS'].includes(lvl)) return false;
+        if (levelFilter === 'ERR' && !['ERROR', 'ERR', 'FAIL', 'WARN', 'WARNING'].includes(lvl)) return false;
+        if (q && !String(l.message || '').toLowerCase().includes(q) && !lvl.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (filtered.length) {
+        term.innerHTML = filtered.map(l => {
+          const lvl = escapeHtml(l.level);
+          return `<div class="log-line">
+            <span class="log-time">${escapeHtml(l.time || '--:--:--')}</span>
+            <span class="log-lvl lvl-${lvl}">${lvl}</span>
+            <span>${escapeHtml(l.message)}</span>
+          </div>`;
+        }).join('');
+        if (autoScroll) term.scrollTop = term.scrollHeight;
+      } else {
+        term.innerHTML = '<div class="log-line"><span class="log-time">--:--:--</span><span class="log-lvl lvl-INFO">INFO</span><span>No matching log entries.</span></div>';
+      }
+    }
+
+    async function refreshState() {
+      try {
+        const res = await fetch('/api/state');
+        if (!res.ok) return;
+        const s = await res.json();
+
+        const total = s.accounts.total || 0;
+        document.getElementById('kpi-accounts').textContent = total;
+        document.getElementById('pool-total').textContent = total;
+        document.getElementById('pool-idle').textContent = s.accounts.idle || 0;
+        document.getElementById('pool-playing').textContent = s.accounts.playing || 0;
+        document.getElementById('pool-offline').textContent = s.accounts.offline || 0;
+
+        if (!concurrencyTouched && total > 0) {
+          const autoConc = Math.min(total, 100);
+          document.getElementById('concurrency').value = autoConc;
+          document.getElementById('concurrency-range').value = autoConc;
+          document.getElementById('conc-val-pill').textContent = autoConc + ' THREADS';
+        }
+
+        const pill = document.getElementById('runner-pill');
+        const pillText = document.getElementById('runner-pill-text');
+        const stopBtn = document.getElementById('btn-stop-top');
+        const startBtn = document.getElementById('btn-start');
+
+        if (s.stopping) {
+          pill.className = 'live-pill stopping';
+          pillText.textContent = 'STOPPING';
+        } else if (s.running) {
+          pill.className = 'live-pill running';
+          pillText.textContent = 'LIVE';
+        } else {
+          pill.className = 'live-pill';
+          pillText.textContent = 'IDLE';
+        }
+
+        stopBtn.disabled = !s.running;
+        stopBtn.classList.toggle('armed', s.running);
+        startBtn.disabled = s.running;
+
+        document.getElementById('kpi-likes').textContent = s.likes || 0;
+
+        const r = s.latest_run;
+        if (r) {
+          const joined = r.joined || 0;
+          const bots = r.total_bots || 0;
+          const pts = r.points || 0;
+          const pct = bots > 0 ? Math.min(100, Math.round((joined / bots) * 100)) : 0;
+
+          document.getElementById('kpi-joined').textContent = `${joined}/${bots}`;
+          document.getElementById('kpi-points').textContent = pts;
+          document.getElementById('run-id-badge').textContent = `RUN #${r.id} · ${String(r.status || '').toUpperCase()}`;
+          document.getElementById('run-id-badge').className = 'tag-pill ' + (s.running ? 'br' : 'craftland');
+          document.getElementById('tel-map').textContent = `${r.map_code} (${r.code_type})`;
+          document.getElementById('tel-joined').textContent = `${joined} / ${bots}`;
+          document.getElementById('tel-rounds').textContent = `${r.rounds}x · ${pts} pts`;
+          document.getElementById('tel-started').textContent = String(r.started_at || '—').slice(11) || r.started_at;
+          document.getElementById('join-progress').style.width = pct + '%';
+          document.getElementById('tel-pct').textContent = pct + '%';
+          document.getElementById('ring-pct').textContent = pct + '%';
+          document.getElementById('ring-fg').style.strokeDashoffset = 283 - (283 * pct) / 100;
+          document.getElementById('tel-status-msg').textContent = r.error
+            ? `Error: ${r.error}`
+            : `Status: ${String(r.status || '').toUpperCase()} · Concurrency ${r.concurrency}`;
+          updateSparkline(joined);
+        } else {
+          updateSparkline(0);
+        }
+
+        cachedLogs = s.logs || [];
+        renderLogs();
+
+        const hBody = document.getElementById('history-body');
+        if (s.history && s.history.length) {
+          hBody.innerHTML = s.history.map(h => {
+            const st = String(h.status || '').toLowerCase();
+            const cls = st === 'running' || st === 'starting' ? 'tag-run' : st === 'completed' || st === 'finished' ? 'tag-ok' : st === 'failed' ? 'tag-err' : 'tag-idle';
+            return `<tr>
+              <td>#${h.id}</td>
+              <td>${escapeHtml(h.map_code)}</td>
+              <td>${escapeHtml(h.code_type)}</td>
+              <td><span class="tag ${cls}">${escapeHtml(h.status)}</span></td>
+              <td>${h.joined}/${h.total_bots}</td>
+              <td>${h.rounds}</td>
+              <td>${h.points || 0}</td>
+              <td>${escapeHtml(h.started_at || '')}</td>
+              <td><button type="button" class="chip" onclick="reuseMap('${escapeHtml(h.map_code)}')">Reuse</button></td>
+            </tr>`;
+          }).join('');
+        } else {
+          hBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No runs yet.</td></tr>';
+        }
+      } catch (e) {}
+    }
+
+    refreshState();
+    setInterval(refreshState, 1000);
+  </script>
+</body>
+</html>
