@@ -174,7 +174,7 @@ def api_state():
             (uid,),
         ).fetchone()
         log_rows = db.execute(
-            "SELECT id,level,message,uid,created_at FROM bot_logs "
+            "SELECT id,level,message,created_at FROM bot_logs "
             "WHERE user_id=? ORDER BY id DESC LIMIT 80",
             (uid,),
         ).fetchall()
@@ -193,7 +193,6 @@ def api_state():
             "id": r["id"],
             "level": str(r["level"] or "INFO").upper(),
             "message": normalize_brand(str(r["message"] or "")),
-            "uid": r["uid"] or "",
             "time": str(r["created_at"] or "")[-8:],
             "created_at": r["created_at"],
         }
