@@ -15,7 +15,7 @@ import time
 from functools import wraps
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 ROOT = Path(__file__).resolve().parent
@@ -36,6 +36,7 @@ os.environ.setdefault("JNL_ROTATION", "0")
 
 import schema  # noqa: E402
 from follow_runner import FollowManager  # noqa: E402
+from gen_runner import GenManager, get_proxy_count, reload_proxies  # noqa: E402
 from runner import RunnerManager  # noqa: E402
 
 DATA_DIR = Path(os.environ.get("JNL_DATA_DIR", str(WEB / "instance"))).expanduser()
@@ -66,6 +67,7 @@ app.secret_key = _load_secret_key()
 
 manager = RunnerManager()
 follow_manager = FollowManager()
+gen_manager = GenManager()
 _LOCAL_USER_ID: int | None = None
 
 
@@ -312,11 +314,24 @@ def api_state():
             "FROM follow_runs WHERE user_id=? ORDER BY id DESC LIMIT 20",
             (uid,),
         ).fetchall()
+        gen_latest = db.execute(
+            "SELECT id,count,region,prefix,mode,workers,status,created,failed,"
+            "started_at,stopped_at,error "
+            "FROM gen_runs WHERE user_id=? ORDER BY id DESC LIMIT 1",
+            (uid,),
+        ).fetchone()
+        gen_hist = db.execute(
+            "SELECT id,count,region,prefix,mode,status,created,failed,started_at,stopped_at "
+            "FROM gen_runs WHERE user_id=? ORDER BY id DESC LIMIT 20",
+            (uid,),
+        ).fetchall()
 
     running = manager.is_running(uid)
     stopping = manager.is_stopping(uid)
     follow_running = follow_manager.is_running(uid)
     follow_stopping = follow_manager.is_stopping(uid)
+    gen_running = gen_manager.is_running(uid)
+    gen_stopping = gen_manager.is_stopping(uid)
     activity = manager.activity_counts(uid)
 
     logs = [
@@ -350,6 +365,13 @@ def api_state():
                 "stopping": follow_stopping,
                 "latest_run": dict(follow_latest) if follow_latest else None,
                 "history": [dict(r) for r in follow_hist],
+            },
+            "gen": {
+                "running": gen_running,
+                "stopping": gen_stopping,
+                "proxy_count": get_proxy_count(),
+                "latest_run": dict(gen_latest) if gen_latest else None,
+                "history": [dict(r) for r in gen_hist],
             },
         }
     )
@@ -584,6 +606,134 @@ def api_follow_stop():
     uid = get_user_id()
     stopped = follow_manager.stop(uid, wait=4)
     return jsonify({"ok": True, "stopped": stopped})
+
+
+@app.route("/api/gen/start", methods=["POST"])
+def api_gen_start():
+    uid = get_user_id()
+    if gen_manager.is_running(uid):
+        return jsonify({"ok": False, "error": "A generator wave is already running."}), 409
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        count = int(payload.get("count", 10))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Enter a valid account count."}), 400
+    count = max(1, min(5000, count))
+
+    mode = str(payload.get("mode") or "turbo").strip().lower()
+    if mode not in ("safe", "balanced", "fast", "turbo"):
+        mode = "turbo"
+
+    prefix = re.sub(r"[^A-Za-z0-9_]", "", str(payload.get("prefix") or "HPXM").strip()) or "HPXM"
+    region = "IND"  # IND server only
+    active_mode = bool(payload.get("active_mode", True))
+
+    try:
+        workers = int(payload.get("workers") or 0) or None
+    except (TypeError, ValueError):
+        workers = None
+    if workers is not None:
+        workers = max(1, min(50, workers))
+
+    stamp = now()
+    with dbconn() as db:
+        cur = db.execute(
+            "INSERT INTO gen_runs(user_id,count,region,prefix,mode,workers,status,started_at) "
+            "VALUES(?,?,?,?,?,?,'running',?)",
+            (uid, count, region, prefix, mode, workers or 0, stamp),
+        )
+        run_id = int(cur.lastrowid)
+        db.commit()
+
+    try:
+        gen_manager.start(
+            run_id=run_id,
+            user_id=uid,
+            count=count,
+            mode=mode,
+            workers=workers,
+            prefix=prefix,
+            region=region,
+            active_mode=active_mode,
+        )
+    except Exception as exc:
+        with dbconn() as db:
+            db.execute(
+                "UPDATE gen_runs SET status='failed',stopped_at=?,error=? WHERE id=?",
+                (now(), str(exc), run_id),
+            )
+            db.commit()
+        return jsonify({"ok": False, "error": f"Could not start generator: {exc}"}), 500
+
+    return jsonify(
+        {
+            "ok": True,
+            "run_id": run_id,
+            "count": count,
+            "region": region,
+            "prefix": prefix,
+            "mode": mode,
+            "proxy_count": get_proxy_count(),
+        }
+    )
+
+
+@app.route("/api/gen/stop", methods=["POST"])
+def api_gen_stop():
+    uid = get_user_id()
+    stopped = gen_manager.stop(uid, wait=4)
+    return jsonify({"ok": True, "stopped": stopped})
+
+
+@app.route("/api/gen/download")
+def api_gen_download():
+    uid = get_user_id()
+    fmt = (request.args.get("format") or "json").strip().lower()
+    run_id = request.args.get("run_id")
+    with dbconn() as db:
+        if run_id and str(run_id).isdigit():
+            row = db.execute(
+                "SELECT id,accounts_json FROM gen_runs WHERE id=? AND user_id=?",
+                (int(run_id), uid),
+            ).fetchone()
+        else:
+            row = db.execute(
+                "SELECT id,accounts_json FROM gen_runs WHERE user_id=? ORDER BY id DESC LIMIT 1",
+                (uid,),
+            ).fetchone()
+    if not row or not row["accounts_json"]:
+        return jsonify({"ok": False, "error": "No generated accounts found yet."}), 404
+    try:
+        accs = json.loads(row["accounts_json"])
+    except Exception:
+        accs = []
+    if fmt == "txt":
+        lines = [f"{a.get('uid')}:{a.get('password')}" for a in accs if a.get("uid") and a.get("password")]
+        return Response(
+            "\n".join(lines) + ("\n" if lines else ""),
+            mimetype="text/plain",
+            headers={"Content-Disposition": f"attachment; filename=HPXM_IND_gen_{row['id']}.txt"},
+        )
+    return Response(
+        json.dumps(accs, indent=2),
+        mimetype="application/json",
+        headers={"Content-Disposition": f"attachment; filename=HPXM_IND_gen_{row['id']}.json"},
+    )
+
+
+@app.route("/api/gen/proxies", methods=["POST"])
+def api_gen_proxies():
+    payload = request.get_json(silent=True) or {}
+    raw = str(payload.get("raw") or "").strip()
+    if not raw:
+        return jsonify({"ok": False, "error": "Proxy list cannot be empty."}), 400
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    if not lines:
+        return jsonify({"ok": False, "error": "No valid proxy lines found."}), 400
+    (ROOT / "proxies.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    cnt = reload_proxies()
+    return jsonify({"ok": True, "proxy_count": cnt})
 
 
 @app.route("/api/logs/clear", methods=["POST"])
