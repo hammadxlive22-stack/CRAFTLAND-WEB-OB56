@@ -135,6 +135,23 @@ CREATE TABLE IF NOT EXISTS follow_runs (
     error          TEXT
 );
 
+CREATE TABLE IF NOT EXISTS gen_runs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    count         INTEGER NOT NULL DEFAULT 10,
+    region        TEXT NOT NULL DEFAULT 'IND',
+    prefix        TEXT NOT NULL DEFAULT 'HPXM',
+    mode          TEXT NOT NULL DEFAULT 'turbo',
+    workers       INTEGER NOT NULL DEFAULT 8,
+    status        TEXT NOT NULL DEFAULT 'running',
+    created       INTEGER NOT NULL DEFAULT 0,
+    failed        INTEGER NOT NULL DEFAULT 0,
+    accounts_json TEXT,
+    started_at    TEXT NOT NULL,
+    stopped_at    TEXT,
+    error         TEXT
+);
+
 CREATE TABLE IF NOT EXISTS banned_ids (
     uid        TEXT PRIMARY KEY,
     user_id    INTEGER,
