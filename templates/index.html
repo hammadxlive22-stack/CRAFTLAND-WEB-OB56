@@ -53,10 +53,32 @@
       z-index: 0;
       pointer-events: none;
       background:
-        radial-gradient(700px circle at 12% 8%, rgba(0, 245, 212, 0.14), transparent 55%),
-        radial-gradient(620px circle at 88% 12%, rgba(157, 78, 221, 0.16), transparent 55%),
-        radial-gradient(720px circle at 70% 92%, rgba(255, 42, 133, 0.12), transparent 55%);
-      filter: blur(24px);
+        radial-gradient(760px circle at 12% 8%, rgba(0, 245, 212, 0.16), transparent 55%),
+        radial-gradient(680px circle at 88% 12%, rgba(157, 78, 221, 0.18), transparent 55%),
+        radial-gradient(760px circle at 70% 92%, rgba(255, 42, 133, 0.14), transparent 55%);
+      filter: blur(26px);
+    }
+
+    .cyber-floor {
+      position: fixed;
+      left: -20%;
+      right: -20%;
+      bottom: -140px;
+      height: 360px;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0, 245, 212, 0.11) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(157, 78, 221, 0.11) 1px, transparent 1px);
+      background-size: 46px 46px;
+      transform: perspective(520px) rotateX(64deg);
+      mask-image: linear-gradient(to top, rgba(0,0,0,0.65), transparent 85%);
+      animation: gridDrift 18s linear infinite;
+    }
+
+    @keyframes gridDrift {
+      0% { background-position: 0 0; }
+      100% { background-position: 0 46px; }
     }
 
     .shell {
@@ -214,14 +236,20 @@
     .glass-card {
       position: relative;
       background: var(--card);
-      backdrop-filter: blur(26px) saturate(145%);
+      backdrop-filter: blur(26px) saturate(155%);
       border: 1px solid var(--border);
       border-radius: 22px;
       padding: 22px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       overflow: hidden;
       --mx: 50%;
       --my: 50%;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(0, 245, 212, 0.22);
+      box-shadow: 0 26px 65px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 245, 212, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
     .glass-card::before {
@@ -232,6 +260,17 @@
       background: radial-gradient(420px circle at var(--mx) var(--my), rgba(0, 245, 212, 0.09), transparent 50%);
       opacity: 0;
       transition: opacity 0.25s;
+    }
+    .glass-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 14%;
+      right: 14%;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, var(--cyan), var(--violet), var(--pink), transparent);
+      opacity: 0.75;
+      pointer-events: none;
     }
     .glass-card:hover::before { opacity: 1; }
 
@@ -348,7 +387,70 @@
       cursor: pointer;
       transition: 0.15s;
     }
-    .seg button.active { background: rgba(0, 245, 212, 0.2); color: var(--cyan); font-weight: 700; }
+    .seg button.active { background: rgba(0, 245, 212, 0.2); color: var(--cyan); font-weight: 700; box-shadow: 0 0 14px rgba(0, 245, 212, 0.18); }
+
+    .seg.wide {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+      margin-bottom: 16px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .seg.wide button {
+      padding: 9px 10px;
+      font-size: 0.74rem;
+      letter-spacing: 0.6px;
+    }
+    .seg.wide button.follow-active {
+      background: linear-gradient(135deg, rgba(157, 78, 221, 0.32), rgba(255, 42, 133, 0.26));
+      color: #f5d0fe;
+      font-weight: 700;
+      box-shadow: 0 0 16px rgba(157, 78, 221, 0.28);
+    }
+
+    .follow-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .follow-stat {
+      background: rgba(3, 6, 14, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 9px 6px;
+      text-align: center;
+    }
+    .follow-stat .v { font-family: var(--font-mono); font-size: 0.98rem; font-weight: 700; }
+    .follow-stat .k { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 2px; }
+
+    .tag-pill.violet {
+      color: #e9d5ff;
+      border-color: rgba(157, 78, 221, 0.5);
+      background: rgba(157, 78, 221, 0.16);
+    }
+
+    .btn-follow-ignite {
+      width: 100%;
+      padding: 13px 16px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 14px;
+      color: #fff;
+      background: linear-gradient(135deg, var(--violet), var(--pink));
+      box-shadow: 0 12px 30px rgba(157, 78, 221, 0.35), 0 0 22px rgba(255, 42, 133, 0.22);
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-follow-ignite:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 36px rgba(157, 78, 221, 0.5), 0 0 28px rgba(255, 42, 133, 0.35);
+    }
+    .btn-follow-ignite:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .pool-bar {
       display: grid;
@@ -392,7 +494,7 @@
     .tag-pill.br { background: rgba(0, 255, 136, 0.16); color: var(--green); border: 1px solid rgba(0, 255, 136, 0.35); }
     .tag-pill.err { background: rgba(255, 77, 109, 0.16); color: var(--red); border: 1px solid rgba(255, 77, 109, 0.35); }
 
-    input[type="text"], input[type="number"], textarea {
+    input[type="text"], input[type="number"], select, textarea {
       width: 100%;
       background: rgba(4, 7, 16, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -404,10 +506,11 @@
       outline: none;
       transition: border-color 0.16s, box-shadow 0.16s;
     }
-    input:focus, textarea:focus {
+    input:focus, select:focus, textarea:focus {
       border-color: var(--cyan);
       box-shadow: 0 0 0 3px rgba(0, 245, 212, 0.15);
     }
+    select option { background: #090d18; color: var(--text); }
 
     input[type="range"] {
       width: 100%;
@@ -458,6 +561,24 @@
       box-shadow: 0 10px 34px rgba(0, 245, 212, 0.35);
       overflow: hidden;
     }
+    .btn-ignite::before, .btn-follow-ignite::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -80%;
+      width: 55%;
+      height: 100%;
+      background: linear-gradient(120deg, transparent, rgba(255,255,255,0.42), transparent);
+      transform: skewX(-20deg);
+      animation: sweepShine 3.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes sweepShine {
+      0%, 60% { left: -80%; }
+      100% { left: 140%; }
+    }
+    .btn-follow-ignite { position: relative; overflow: hidden; }
+
     .btn-ignite:hover:not(:disabled) {
       background-position: right center;
       transform: translateY(-2px);
@@ -518,6 +639,7 @@
       stroke-linecap: round;
       stroke-dasharray: 283;
       stroke-dashoffset: 283;
+      filter: drop-shadow(0 0 10px rgba(0, 245, 212, 0.45));
       transition: stroke-dashoffset 0.4s ease;
     }
     .ring-label { position: absolute; text-align: center; font-family: var(--font-mono); }
@@ -689,6 +811,7 @@
 </head>
 <body>
   <div class="aurora-layer"></div>
+  <div class="cyber-floor"></div>
   <canvas id="space-canvas"></canvas>
 
   <div class="shell">
@@ -721,11 +844,16 @@
           <div class="k">Likes</div>
           <div class="v" id="kpi-likes" style="color:var(--pink)">0</div>
         </div>
+        <div class="hud-chip">
+          <div class="k">Follows</div>
+          <div class="v" id="kpi-follows" style="color:#d8b4fe">0/0</div>
+        </div>
         <div class="live-pill" id="runner-pill">
           <span class="dot"></span>
           <span id="runner-pill-text">IDLE</span>
         </div>
         <button class="btn btn-stop" id="btn-stop-top" onclick="stopSession()" disabled>STOP</button>
+        <a href="/logout" class="btn btn-ghost" id="btn-logout" style="text-decoration:none;" title="Sign Out">LOGOUT</a>
       </div>
     </header>
 
@@ -774,11 +902,16 @@
           </div>
         </section>
 
-        <!-- MISSION LAUNCHER -->
+        <!-- MISSION LAUNCHER & CRAFTLAND FOLLOW -->
         <section class="glass-card">
           <div class="card-head">
-            <div class="sec-title"><span class="sec-num">02</span> Mission Launcher</div>
+            <div class="sec-title"><span class="sec-num">02</span> Mission &amp; Follow Deck</div>
             <span class="tag-pill" id="map-type-badge">ENTER MAP CODE</span>
+          </div>
+
+          <div class="seg wide">
+            <button type="button" id="op-tab-match" class="active" onclick="switchOpMode('match')">⚡ MATCH LAUNCHER</button>
+            <button type="button" id="op-tab-follow" onclick="switchOpMode('follow')">💎 CRAFTLAND FOLLOW</button>
           </div>
 
           <form id="run-form" class="form-grid" onsubmit="startSession(event)">
@@ -836,6 +969,66 @@
               <button type="submit" class="btn btn-ignite" id="btn-start">
                 <span>⚡ INITIATE LAUNCH</span>
               </button>
+            </div>
+          </form>
+
+          <!-- CRAFTLAND FOLLOW FORM -->
+          <form id="follow-form" class="form-grid hidden" onsubmit="startFollowWave(event)">
+            <div class="field full">
+              <label for="follow-target-uid">
+                <span>Target Player / Creator UID</span>
+                <span class="tag-pill violet" id="follow-pool-badge">0 ACCOUNTS · 1X EACH</span>
+              </label>
+              <input type="text" id="follow-target-uid" inputmode="numeric" placeholder="e.g. 1234567890" required />
+            </div>
+
+            <div class="field">
+              <label>Action</label>
+              <div class="seg" style="width:100%; display:grid; grid-template-columns:1fr 1fr;">
+                <button type="button" id="act-follow" class="active" onclick="setFollowAction('follow')">FOLLOW</button>
+                <button type="button" id="act-unfollow" onclick="setFollowAction('unfollow')">UNFOLLOW</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="follow-region">Server Region</label>
+              <select id="follow-region">
+                <option value="auto" selected>Auto (Account)</option>
+                <option value="ind">IND — India</option>
+                <option value="bd">BD — Bangladesh</option>
+                <option value="br">BR — Brazil</option>
+                <option value="us">US — United States</option>
+                <option value="sac">SAC — South America</option>
+                <option value="na">NA — North America</option>
+              </select>
+            </div>
+
+            <div class="field full">
+              <label for="follow-conc-range">
+                <span>Follow Concurrency</span>
+                <span class="tag-pill violet" id="follow-conc-pill">20 THREADS</span>
+              </label>
+              <input type="range" id="follow-conc-range" min="1" max="200" value="20" oninput="syncFollowConc(this.value)" />
+            </div>
+
+            <div class="field full" style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:4px;">
+              <button type="submit" class="btn-follow-ignite" id="btn-follow-start">💎 LAUNCH FOLLOW WAVE (1X ALL)</button>
+              <button type="button" class="btn btn-stop" id="btn-follow-stop" onclick="stopFollowWave()" disabled>STOP</button>
+            </div>
+
+            <div class="field full">
+              <div class="meter-track" style="margin:6px 0 4px;">
+                <div class="meter-fill" id="follow-progress-bar" style="background:linear-gradient(90deg,var(--violet),var(--pink));"></div>
+              </div>
+              <div class="row-between" style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted);">
+                <span id="follow-status-text">Ready — har imported account se 1x follow hoga.</span>
+                <span id="follow-pct-text">0%</span>
+              </div>
+              <div class="follow-stats">
+                <div class="follow-stat"><div class="v" id="fstat-proc">0/0</div><div class="k">Processed</div></div>
+                <div class="follow-stat"><div class="v" id="fstat-ok" style="color:var(--green)">0</div><div class="k">Succeeded</div></div>
+                <div class="follow-stat"><div class="v" id="fstat-fail" style="color:var(--red)">0</div><div class="k">Failed</div></div>
+              </div>
             </div>
           </form>
         </section>
@@ -918,6 +1111,7 @@
             <div class="tab-btns">
               <button type="button" class="tab-btn active" id="tab-btn-logs" onclick="switchTab('logs')">LIVE STREAM</button>
               <button type="button" class="tab-btn" id="tab-btn-history" onclick="switchTab('history')">RUN HISTORY</button>
+              <button type="button" class="tab-btn" id="tab-btn-follow-history" onclick="switchTab('follow-history')">FOLLOW HISTORY</button>
             </div>
             <div class="log-toolbar" id="log-controls">
               <input type="text" id="log-search" class="log-search" placeholder="Search logs..." oninput="renderLogs()" />
@@ -953,6 +1147,25 @@
                 </tr>
               </thead>
               <tbody id="history-body"></tbody>
+            </table>
+          </div>
+
+          <div class="table-wrap hidden" id="follow-history-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Target UID</th>
+                  <th>Action</th>
+                  <th>Region</th>
+                  <th>Status</th>
+                  <th>Success / Total</th>
+                  <th>Failed</th>
+                  <th>Started</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="follow-history-body"></tbody>
             </table>
           </div>
         </section>
@@ -1015,14 +1228,28 @@
       window.addEventListener('resize', resize);
       function frame() {
         ctx.clearRect(0, 0, w, h);
-        for (const s of stars) {
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
           s.x += s.vx; s.y += s.vy;
           if (s.x < 0) s.x = w; if (s.x > w) s.x = 0;
           if (s.y < 0) s.y = h; if (s.y > h) s.y = 0;
           ctx.beginPath();
           ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${s.hue}, 0.65)`;
+          ctx.fillStyle = `rgba(${s.hue}, 0.72)`;
           ctx.fill();
+          for (let j = i + 1; j < stars.length; j++) {
+            const o = stars[j];
+            const dx = s.x - o.x, dy = s.y - o.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 14400) {
+              ctx.beginPath();
+              ctx.moveTo(s.x, s.y);
+              ctx.lineTo(o.x, o.y);
+              ctx.strokeStyle = `rgba(0, 245, 212, ${(1 - d2 / 14400) * 0.16})`;
+              ctx.lineWidth = 0.7;
+              ctx.stroke();
+            }
+          }
         }
         requestAnimationFrame(frame);
       }
@@ -1030,11 +1257,42 @@
     })();
 
     let uploadMode = 'replace';
+    let followAction = 'follow';
     let autoScroll = true;
     let concurrencyTouched = false;
     let levelFilter = 'ALL';
     let cachedLogs = [];
     const sparkHistory = Array(24).fill(0);
+
+    function switchOpMode(mode) {
+      const isMatch = mode === 'match';
+      const tabMatch = document.getElementById('op-tab-match');
+      const tabFollow = document.getElementById('op-tab-follow');
+      tabMatch.classList.toggle('active', isMatch);
+      tabFollow.classList.toggle('follow-active', !isMatch);
+      document.getElementById('run-form').classList.toggle('hidden', !isMatch);
+      document.getElementById('follow-form').classList.toggle('hidden', isMatch);
+      const badge = document.getElementById('map-type-badge');
+      if (isMatch) {
+        detectMapType();
+      } else {
+        badge.textContent = 'CRAFTLAND FOLLOW';
+        badge.className = 'tag-pill violet';
+      }
+    }
+
+    function setFollowAction(act) {
+      followAction = act;
+      document.getElementById('act-follow').classList.toggle('active', act === 'follow');
+      document.getElementById('act-unfollow').classList.toggle('active', act === 'unfollow');
+      document.getElementById('btn-follow-start').textContent =
+        act === 'follow' ? '💎 LAUNCH FOLLOW WAVE (1X ALL)' : '⚡ LAUNCH UNFOLLOW WAVE (1X ALL)';
+    }
+
+    function syncFollowConc(val) {
+      const n = Math.max(1, Math.min(200, parseInt(val || 20, 10)));
+      document.getElementById('follow-conc-pill').textContent = n + ' THREADS';
+    }
 
     function syncConc(val) {
       concurrencyTouched = true;
@@ -1167,6 +1425,37 @@
       } catch (err) { toast(err.message, 'err'); }
     }
 
+    async function startFollowWave(e) {
+      e.preventDefault();
+      const payload = {
+        target_uid: document.getElementById('follow-target-uid').value.trim(),
+        action: followAction,
+        region: document.getElementById('follow-region').value,
+        concurrency: parseInt(document.getElementById('follow-conc-range').value, 10),
+      };
+      try {
+        const res = await fetch('/api/follow/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Follow wave failed');
+        toast(`${data.action.toUpperCase()} wave #${data.run_id} launched · ${data.total_accounts} accounts (1x each)`, 'ok');
+        switchTab('logs');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function stopFollowWave() {
+      try {
+        const res = await fetch('/api/follow/stop', { method: 'POST' });
+        const data = await res.json();
+        toast(data.stopped ? 'Follow wave stop requested' : 'No active follow wave', 'ok');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
     async function clearLogs() {
       await fetch('/api/logs/clear', { method: 'POST' });
       refreshState();
@@ -1180,18 +1469,26 @@
     }
 
     function switchTab(tab) {
-      const isLogs = tab === 'logs';
-      document.getElementById('tab-btn-logs').classList.toggle('active', isLogs);
-      document.getElementById('tab-btn-history').classList.toggle('active', !isLogs);
-      document.getElementById('log-terminal').classList.toggle('hidden', !isLogs);
-      document.getElementById('log-controls').classList.toggle('hidden', !isLogs);
-      document.getElementById('history-panel').classList.toggle('hidden', isLogs);
+      document.getElementById('tab-btn-logs').classList.toggle('active', tab === 'logs');
+      document.getElementById('tab-btn-history').classList.toggle('active', tab === 'history');
+      document.getElementById('tab-btn-follow-history').classList.toggle('active', tab === 'follow-history');
+      document.getElementById('log-terminal').classList.toggle('hidden', tab !== 'logs');
+      document.getElementById('log-controls').classList.toggle('hidden', tab !== 'logs');
+      document.getElementById('history-panel').classList.toggle('hidden', tab !== 'history');
+      document.getElementById('follow-history-panel').classList.toggle('hidden', tab !== 'follow-history');
     }
 
     function reuseMap(code) {
+      switchOpMode('match');
       document.getElementById('map-code').value = code;
       detectMapType();
       toast(`Map code ${code} loaded`, 'ok');
+    }
+
+    function reuseFollowUid(uid) {
+      switchOpMode('follow');
+      document.getElementById('follow-target-uid').value = uid;
+      toast(`Target UID ${uid} loaded`, 'ok');
     }
 
     async function openAccountsModal() {
@@ -1264,15 +1561,20 @@
     async function refreshState() {
       try {
         const res = await fetch('/api/state');
+        if (res.status === 401) { window.location.href = '/login'; return; }
         if (!res.ok) return;
         const s = await res.json();
 
         const total = s.accounts.total || 0;
+        if (s.username) {
+          document.getElementById('btn-logout').textContent = s.username.toUpperCase() + ' · LOGOUT';
+        }
         document.getElementById('kpi-accounts').textContent = total;
         document.getElementById('pool-total').textContent = total;
         document.getElementById('pool-idle').textContent = s.accounts.idle || 0;
         document.getElementById('pool-playing').textContent = s.accounts.playing || 0;
         document.getElementById('pool-offline').textContent = s.accounts.offline || 0;
+        document.getElementById('follow-pool-badge').textContent = `${total} ACCOUNTS · 1X EACH`;
 
         if (!concurrencyTouched && total > 0) {
           const autoConc = Math.min(total, 100);
@@ -1281,17 +1583,27 @@
           document.getElementById('conc-val-pill').textContent = autoConc + ' THREADS';
         }
 
+        const f = s.follow || {};
+        const fRunning = Boolean(f.running);
+        const fStopping = Boolean(f.stopping);
+
         const pill = document.getElementById('runner-pill');
         const pillText = document.getElementById('runner-pill-text');
         const stopBtn = document.getElementById('btn-stop-top');
         const startBtn = document.getElementById('btn-start');
 
-        if (s.stopping) {
+        if (s.stopping || fStopping) {
           pill.className = 'live-pill stopping';
           pillText.textContent = 'STOPPING';
+        } else if (s.running && fRunning) {
+          pill.className = 'live-pill running';
+          pillText.textContent = 'MATCH + FOLLOW';
         } else if (s.running) {
           pill.className = 'live-pill running';
           pillText.textContent = 'LIVE';
+        } else if (fRunning) {
+          pill.className = 'live-pill running';
+          pillText.textContent = 'FOLLOWING';
         } else {
           pill.className = 'live-pill';
           pillText.textContent = 'IDLE';
@@ -1301,7 +1613,29 @@
         stopBtn.classList.toggle('armed', s.running);
         startBtn.disabled = s.running;
 
+        document.getElementById('btn-follow-start').disabled = fRunning;
+        document.getElementById('btn-follow-stop').disabled = !fRunning;
+        document.getElementById('btn-follow-stop').classList.toggle('armed', fRunning);
+
         document.getElementById('kpi-likes').textContent = s.likes || 0;
+
+        const fr = f.latest_run;
+        if (fr) {
+          const fTotal = fr.total_accounts || 0;
+          const fProc = fr.processed || 0;
+          const fOk = fr.succeeded || 0;
+          const fFail = fr.failed || 0;
+          const fPct = fTotal > 0 ? Math.min(100, Math.round((fProc / fTotal) * 100)) : 0;
+
+          document.getElementById('kpi-follows').textContent = `${fOk}/${fTotal}`;
+          document.getElementById('follow-progress-bar').style.width = fPct + '%';
+          document.getElementById('follow-pct-text').textContent = fPct + '%';
+          document.getElementById('fstat-proc').textContent = `${fProc}/${fTotal}`;
+          document.getElementById('fstat-ok').textContent = fOk;
+          document.getElementById('fstat-fail').textContent = fFail;
+          document.getElementById('follow-status-text').textContent =
+            `#${fr.id} · UID ${fr.target_uid} · ${String(fr.status || '').toUpperCase()}`;
+        }
 
         const r = s.latest_run;
         if (r) {
@@ -1352,6 +1686,28 @@
           }).join('');
         } else {
           hBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No runs yet.</td></tr>';
+        }
+
+        const fhBody = document.getElementById('follow-history-body');
+        const fHist = f.history || [];
+        if (fHist.length) {
+          fhBody.innerHTML = fHist.map(h => {
+            const st = String(h.status || '').toLowerCase();
+            const cls = st === 'running' ? 'tag-run' : st === 'completed' ? 'tag-ok' : st === 'failed' ? 'tag-err' : 'tag-idle';
+            return `<tr>
+              <td>#${h.id}</td>
+              <td>${escapeHtml(h.target_uid)}</td>
+              <td>${escapeHtml(String(h.action || 'follow').toUpperCase())}</td>
+              <td>${escapeHtml(String(h.region || 'auto').toUpperCase())}</td>
+              <td><span class="tag ${cls}">${escapeHtml(h.status)}</span></td>
+              <td>${h.succeeded}/${h.total_accounts}</td>
+              <td>${h.failed || 0}</td>
+              <td>${escapeHtml(h.started_at || '')}</td>
+              <td><button type="button" class="chip" onclick="reuseFollowUid('${escapeHtml(h.target_uid)}')">Reuse</button></td>
+            </tr>`;
+          }).join('');
+        } else {
+          fhBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No follow waves yet.</td></tr>';
         }
       } catch (e) {}
     }

@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAMMAD PAPA // Login & Sign Up</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #02040a;
+      --cyan: #00f5d4;
+      --sky: #38bdf8;
+      --violet: #9d4edd;
+      --pink: #ff2a85;
+      --green: #00ff88;
+      --red: #ff4d6d;
+      --text: #f8fafc;
+      --muted: #8494ad;
+      --font-ui: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #space-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .aurora {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(620px circle at 15% 18%, rgba(0, 245, 212, 0.16), transparent 55%),
+        radial-gradient(580px circle at 85% 16%, rgba(157, 78, 221, 0.18), transparent 55%),
+        radial-gradient(640px circle at 50% 90%, rgba(255, 42, 133, 0.14), transparent 55%);
+      filter: blur(26px);
+    }
+
+    .cyber-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0, 245, 212, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 245, 212, 0.04) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(circle at center, black 35%, transparent 88%);
+    }
+
+    .auth-card {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 460px;
+      background: rgba(9, 13, 25, 0.78);
+      backdrop-filter: blur(28px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 26px;
+      padding: 30px 28px 26px;
+      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      --mx: 50%;
+      --my: 50%;
+      animation: floatIn 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes floatIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .auth-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(380px circle at var(--mx) var(--my), rgba(0, 245, 212, 0.11), transparent 55%);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .auth-card:hover::before { opacity: 1; }
+
+    .auth-card.shake {
+      animation: shake 0.36s ease;
+      border-color: rgba(255, 77, 109, 0.65);
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    .orb-wrap { display: flex; justify-content: center; margin-bottom: 14px; }
+
+    .core-orb {
+      position: relative;
+      width: 62px;
+      height: 62px;
+      border-radius: 18px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(0, 245, 212, 0.2), rgba(157, 78, 221, 0.24));
+      border: 1px solid rgba(0, 245, 212, 0.5);
+      box-shadow: 0 0 34px rgba(0, 245, 212, 0.3);
+      overflow: hidden;
+    }
+
+    .core-orb::before {
+      content: "";
+      position: absolute;
+      width: 160%;
+      height: 160%;
+      background: conic-gradient(from 0deg, transparent, var(--cyan), var(--violet), var(--pink), transparent);
+      animation: spin 3.6s linear infinite;
+      opacity: 0.55;
+    }
+
+    .core-orb-inner {
+      position: relative;
+      z-index: 1;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #060a15, #0e172d);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: 1px;
+      color: var(--cyan);
+      text-shadow: 0 0 14px rgba(0, 245, 212, 0.75);
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .title {
+      text-align: center;
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: 3.5px;
+      background: linear-gradient(90deg, #ffffff 0%, var(--cyan) 45%, var(--violet) 78%, var(--pink) 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shine 5s linear infinite;
+    }
+    @keyframes shine { to { background-position: 200% center; } }
+
+    .subtitle {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 1.7px;
+      text-transform: uppercase;
+      margin-top: 4px;
+      margin-bottom: 20px;
+    }
+
+    /* Mode Tabs */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      padding: 4px;
+      margin-bottom: 20px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(0, 245, 212, 0.2), rgba(157, 78, 221, 0.22));
+      color: var(--cyan);
+      border: 1px solid rgba(0, 245, 212, 0.35);
+      box-shadow: 0 4px 16px rgba(0, 245, 212, 0.14);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-wrap input {
+      width: 100%;
+      background: rgba(4, 7, 16, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 13px;
+      padding: 12px 15px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.18s, box-shadow 0.18s;
+    }
+
+    .input-wrap input.has-eye { padding-right: 60px; }
+
+    .input-wrap input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(0, 245, 212, 0.15);
+    }
+
+    .eye-btn {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 5px 8px;
+      border-radius: 7px;
+    }
+    .eye-btn:hover { color: var(--cyan); background: rgba(0, 245, 212, 0.08); }
+
+    .msg-box {
+      display: none;
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .msg-box.err {
+      display: block;
+      background: rgba(255, 77, 109, 0.12);
+      border: 1px solid rgba(255, 77, 109, 0.48);
+      color: #ff8fa3;
+    }
+    .msg-box.ok {
+      display: block;
+      background: rgba(0, 255, 136, 0.12);
+      border: 1px solid rgba(0, 255, 136, 0.48);
+      color: var(--green);
+    }
+
+    .btn-submit {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 20px;
+      font-family: var(--font-ui);
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: 1.1px;
+      color: #020611;
+      background: linear-gradient(120deg, var(--cyan), var(--green), var(--sky), var(--cyan));
+      background-size: 240% auto;
+      box-shadow: 0 10px 32px rgba(0, 245, 212, 0.34);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-top: 4px;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      background-position: right center;
+      transform: translateY(-2px);
+      box-shadow: 0 14px 38px rgba(0, 245, 212, 0.5);
+    }
+    .btn-submit:disabled { opacity: 0.6; cursor: wait; }
+
+    .sec-footer {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .sec-item {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.61rem;
+      color: var(--muted);
+      letter-spacing: 0.6px;
+    }
+    .sec-item span { display: block; color: var(--green); font-weight: 700; margin-bottom: 2px; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="aurora"></div>
+  <div class="cyber-grid"></div>
+  <canvas id="space-canvas"></canvas>
+
+  <main class="auth-card" id="auth-card">
+    <div class="orb-wrap">
+      <div class="core-orb">
+        <div class="core-orb-inner">HP</div>
+      </div>
+    </div>
+
+    <h1 class="title">HAMMAD PAPA</h1>
+    <p class="subtitle">HOLOGRAPHIC COMMAND DECK</p>
+
+    <div class="mode-switch">
+      <button type="button" class="mode-btn active" id="tab-login" onclick="setMode('login')">LOGIN</button>
+      <button type="button" class="mode-btn" id="tab-signup" onclick="setMode('signup')">SIGN UP</button>
+    </div>
+
+    <div class="msg-box" id="msg-box"></div>
+
+    <!-- LOGIN FORM -->
+    <form id="login-form" onsubmit="handleLogin(event)">
+      <div class="field">
+        <label for="login-user">Username</label>
+        <div class="input-wrap">
+          <input type="text" id="login-user" placeholder="Enter username" autocomplete="username" required autofocus />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="login-pass">Password</label>
+        <div class="input-wrap">
+          <input type="password" id="login-pass" class="has-eye" placeholder="••••••••" autocomplete="current-password" required />
+          <button type="button" class="eye-btn" onclick="togglePass('login-pass', this)">SHOW</button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-submit" id="btn-login">⚡ SIGN IN TO DECK</button>
+    </form>
+
+    <!-- SIGNUP FORM -->
+    <form id="signup-form" class="hidden" onsubmit="handleSignup(event)">
+      <div class="field">
+        <label for="signup-user">Username</label>
+        <div class="input-wrap">
+          <input type="text" id="signup-user" placeholder="Choose username (3-32 chars)" autocomplete="username" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="signup-email">Email (Optional)</label>
+        <div class="input-wrap">
+          <input type="email" id="signup-email" placeholder="you@example.com" autocomplete="email" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="signup-pass">Password</label>
+        <div class="input-wrap">
+          <input type="password" id="signup-pass" class="has-eye" placeholder="Min 4 characters" autocomplete="new-password" required />
+          <button type="button" class="eye-btn" onclick="togglePass('signup-pass', this)">SHOW</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="signup-confirm">Confirm Password</label>
+        <div class="input-wrap">
+          <input type="password" id="signup-confirm" class="has-eye" placeholder="Repeat password" autocomplete="new-password" required />
+          <button type="button" class="eye-btn" onclick="togglePass('signup-confirm', this)">SHOW</button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-submit" id="btn-signup">⚡ CREATE OPERATOR ACCOUNT</button>
+    </form>
+
+    <div class="sec-footer">
+      <div class="sec-item"><span>● PBKDF2</span>HASHED</div>
+      <div class="sec-item"><span>● ISOLATED</span>VAULT</div>
+      <div class="sec-item"><span>● RAILWAY</span>CLOUD</div>
+    </div>
+  </main>
+
+  <script>
+    const card = document.getElementById('auth-card');
+    card.addEventListener('mousemove', e => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+
+    (function initSpace() {
+      const c = document.getElementById('space-canvas');
+      const ctx = c.getContext('2d');
+      let w = 0, h = 0, stars = [];
+      function resize() {
+        w = c.width = window.innerWidth;
+        h = c.height = window.innerHeight;
+        stars = Array.from({ length: 75 }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.6 + 0.4,
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: (Math.random() - 0.5) * 0.25,
+          hue: Math.random() > 0.5 ? '0, 245, 212' : '157, 78, 221'
+        }));
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      function frame() {
+        ctx.clearRect(0, 0, w, h);
+        for (const s of stars) {
+          s.x += s.vx; s.y += s.vy;
+          if (s.x < 0) s.x = w; if (s.x > w) s.x = 0;
+          if (s.y < 0) s.y = h; if (s.y > h) s.y = 0;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${s.hue}, 0.65)`;
+          ctx.fill();
+        }
+        requestAnimationFrame(frame);
+      }
+      frame();
+    })();
+
+    function setMode(mode) {
+      const isLogin = mode === 'login';
+      document.getElementById('tab-login').classList.toggle('active', isLogin);
+      document.getElementById('tab-signup').classList.toggle('active', !isLogin);
+      document.getElementById('login-form').classList.toggle('hidden', !isLogin);
+      document.getElementById('signup-form').classList.toggle('hidden', isLogin);
+      hideMsg();
+    }
+
+    function togglePass(id, btn) {
+      const inp = document.getElementById(id);
+      const hidden = inp.type === 'password';
+      inp.type = hidden ? 'text' : 'password';
+      btn.textContent = hidden ? 'HIDE' : 'SHOW';
+    }
+
+    function showMsg(text, type = 'err') {
+      const box = document.getElementById('msg-box');
+      box.textContent = text;
+      box.className = 'msg-box ' + type;
+      if (type === 'err') {
+        card.classList.remove('shake');
+        void card.offsetWidth;
+        card.classList.add('shake');
+      }
+    }
+
+    function hideMsg() {
+      const box = document.getElementById('msg-box');
+      box.className = 'msg-box';
+      box.textContent = '';
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      hideMsg();
+      const btn = document.getElementById('btn-login');
+      btn.disabled = true;
+      btn.textContent = 'AUTHENTICATING...';
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('login-user').value.trim(),
+            password: document.getElementById('login-pass').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Login failed');
+        showMsg('Login successful! Opening Command Deck...', 'ok');
+        window.location.href = '/';
+      } catch (err) {
+        showMsg(err.message, 'err');
+        btn.disabled = false;
+        btn.textContent = '⚡ SIGN IN TO DECK';
+      }
+    }
+
+    async function handleSignup(e) {
+      e.preventDefault();
+      hideMsg();
+      const pass = document.getElementById('signup-pass').value;
+      const conf = document.getElementById('signup-confirm').value;
+      if (pass !== conf) {
+        showMsg('Passwords do not match.', 'err');
+        return;
+      }
+      const btn = document.getElementById('btn-signup');
+      btn.disabled = true;
+      btn.textContent = 'CREATING ACCOUNT...';
+      try {
+        const res = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('signup-user').value.trim(),
+            email: document.getElementById('signup-email').value.trim(),
+            password: pass,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Sign up failed');
+        showMsg('Account created! Opening Command Deck...', 'ok');
+        window.location.href = '/';
+      } catch (err) {
+        showMsg(err.message, 'err');
+        btn.disabled = false;
+        btn.textContent = '⚡ CREATE OPERATOR ACCOUNT';
+      }
+    }
+
+    if ("{{ initial_mode|default('login') }}" === "signup") {
+      setMode('signup');
+    }
+  </script>
+</body>
+</html>
