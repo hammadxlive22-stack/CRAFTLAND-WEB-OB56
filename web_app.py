@@ -2,6 +2,8 @@
 """JNL CRAFTS — Web Control Center (Railway-ready Flask server)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -10,10 +12,11 @@ import shutil
 import sqlite3
 import sys
 import time
+from functools import wraps
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
-from werkzeug.security import generate_password_hash
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "webapp"
@@ -32,16 +35,37 @@ os.environ.setdefault("JNL_TG_BACKUP", "0")
 os.environ.setdefault("JNL_ROTATION", "0")
 
 import schema  # noqa: E402
+from follow_runner import FollowManager  # noqa: E402
 from runner import RunnerManager  # noqa: E402
 
 DATA_DIR = Path(os.environ.get("JNL_DATA_DIR", str(WEB / "instance"))).expanduser()
 DB_PATH = DATA_DIR / "jnlnalso.db"
 LEGACY_DB_PATH = DATA_DIR / "xnfcrafts.db"
+DEFAULT_ACCESS_KEY_DIGEST = "e1187343a32f74c72369606c1986fbdd0609550ff9a52b7d492d8b7cec7de0ae"
 
 app = Flask(__name__, template_folder=str(ROOT / "templates"))
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB upload limit
 
+
+def _load_secret_key() -> str:
+    env_key = os.environ.get("JNL_SECRET_KEY", "").strip()
+    if env_key:
+        return env_key
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    key_file = DATA_DIR / ".secret_key"
+    if key_file.exists():
+        saved = key_file.read_text(encoding="utf-8").strip()
+        if saved:
+            return saved
+    generated = secrets.token_hex(32)
+    key_file.write_text(generated, encoding="utf-8")
+    return generated
+
+
+app.secret_key = _load_secret_key()
+
 manager = RunnerManager()
+follow_manager = FollowManager()
 _LOCAL_USER_ID: int | None = None
 
 
@@ -84,6 +108,8 @@ def init_app_state() -> int:
 
 
 def get_user_id() -> int:
+    if session.get("user_id"):
+        return int(session["user_id"])
     if _LOCAL_USER_ID is None:
         return init_app_state()
     return _LOCAL_USER_ID
@@ -145,6 +171,97 @@ def normalize_brand(msg: str) -> str:
 init_app_state()
 
 
+@app.before_request
+def _auth_gate():
+    open_paths = {"/login", "/signup", "/api/login", "/api/signup", "/api/health"}
+    if request.path in open_paths or request.path.startswith("/static/"):
+        return None
+    if session.get("user_id"):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "Authentication required"}), 401
+    return redirect(url_for("login_page"))
+
+
+@app.route("/login")
+@app.route("/signup")
+def login_page():
+    if session.get("user_id"):
+        return redirect(url_for("index"))
+    mode = "signup" if request.path == "/signup" else "login"
+    return render_template("login.html", initial_mode=mode)
+
+
+@app.route("/api/signup", methods=["POST"])
+def api_signup():
+    payload = request.get_json(silent=True) or {}
+    username = str(payload.get("username") or "").strip()
+    email = str(payload.get("email") or "").strip() or None
+    password = str(payload.get("password") or "")
+
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
+        return jsonify({"ok": False, "error": "Username must be 3-32 chars (letters, numbers, _ . -)."}), 400
+    if len(password) < 4:
+        return jsonify({"ok": False, "error": "Password must be at least 4 characters."}), 400
+
+    stamp = now()
+    with dbconn() as db:
+        existing = db.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+        if existing:
+            return jsonify({"ok": False, "error": "Username already exists."}), 409
+        if email:
+            existing_email = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+            if existing_email:
+                return jsonify({"ok": False, "error": "Email already registered."}), 409
+        cur = db.execute(
+            "INSERT INTO users(username,email,password_hash,role,status,created_at,last_login) "
+            "VALUES(?,?,?,'user','approved',?,?)",
+            (username, email, generate_password_hash(password), stamp, stamp),
+        )
+        new_id = int(cur.lastrowid)
+        db.commit()
+
+    session["user_id"] = new_id
+    session["username"] = username
+    session.permanent = True
+    return jsonify({"ok": True, "username": username})
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    payload = request.get_json(silent=True) or {}
+    username = str(payload.get("username") or "").strip()
+    password = str(payload.get("password") or "")
+    if not username or not password:
+        return jsonify({"ok": False, "error": "Username and password are required."}), 400
+
+    with dbconn() as db:
+        row = db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], password):
+            return jsonify({"ok": False, "error": "Invalid username or password."}), 401
+        if row["status"] != "approved":
+            return jsonify({"ok": False, "error": f"Account status: {row['status']}."}), 403
+        db.execute("UPDATE users SET last_login=? WHERE id=?", (now(), row["id"]))
+        db.commit()
+
+    session["user_id"] = int(row["id"])
+    session["username"] = row["username"]
+    session.permanent = True
+    return jsonify({"ok": True, "username": row["username"]})
+
+
+@app.route("/logout")
+def logout_page():
+    session.clear()
+    return redirect(url_for("login_page"))
+
+
+@app.route("/api/logout", methods=["POST"])
+def api_logout():
+    session.clear()
+    return jsonify({"ok": True})
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -183,9 +300,23 @@ def api_state():
             "FROM match_runs WHERE user_id=? ORDER BY id DESC LIMIT 20",
             (uid,),
         ).fetchall()
+        follow_latest = db.execute(
+            "SELECT id,target_uid,action,region,concurrency,status,total_accounts,"
+            "processed,succeeded,failed,started_at,stopped_at,error "
+            "FROM follow_runs WHERE user_id=? ORDER BY id DESC LIMIT 1",
+            (uid,),
+        ).fetchone()
+        follow_hist = db.execute(
+            "SELECT id,target_uid,action,region,status,total_accounts,processed,"
+            "succeeded,failed,started_at,stopped_at "
+            "FROM follow_runs WHERE user_id=? ORDER BY id DESC LIMIT 20",
+            (uid,),
+        ).fetchall()
 
     running = manager.is_running(uid)
     stopping = manager.is_stopping(uid)
+    follow_running = follow_manager.is_running(uid)
+    follow_stopping = follow_manager.is_stopping(uid)
     activity = manager.activity_counts(uid)
 
     logs = [
@@ -201,6 +332,7 @@ def api_state():
 
     return jsonify(
         {
+            "username": session.get("username", "OPERATOR"),
             "running": running,
             "stopping": stopping,
             "likes": activity.get("likes", 0),
@@ -213,6 +345,12 @@ def api_state():
             "latest_run": dict(latest) if latest else None,
             "logs": logs,
             "history": [dict(r) for r in hist_rows],
+            "follow": {
+                "running": follow_running,
+                "stopping": follow_stopping,
+                "latest_run": dict(follow_latest) if follow_latest else None,
+                "history": [dict(r) for r in follow_hist],
+            },
         }
     )
 
@@ -232,7 +370,7 @@ def api_accounts():
 @app.route("/api/accounts/upload", methods=["POST"])
 def api_accounts_upload():
     uid = get_user_id()
-    if manager.is_running(uid):
+    if manager.is_running(uid) or follow_manager.is_running(uid):
         return jsonify({"ok": False, "error": "Stop the active session before modifying accounts."}), 409
 
     mode = "replace"
@@ -283,7 +421,7 @@ def api_accounts_upload():
 @app.route("/api/accounts/clear", methods=["POST"])
 def api_accounts_clear():
     uid = get_user_id()
-    if manager.is_running(uid):
+    if manager.is_running(uid) or follow_manager.is_running(uid):
         return jsonify({"ok": False, "error": "Stop the active session first."}), 409
     with dbconn() as db:
         db.execute("DELETE FROM bot_accounts WHERE user_id=?", (uid,))
@@ -367,6 +505,84 @@ def api_run_start():
 def api_run_stop():
     uid = get_user_id()
     stopped = manager.stop(uid, wait=4)
+    return jsonify({"ok": True, "stopped": stopped})
+
+
+@app.route("/api/follow/start", methods=["POST"])
+def api_follow_start():
+    uid = get_user_id()
+    if follow_manager.is_running(uid):
+        return jsonify({"ok": False, "error": "A Craftland Follow wave is already running."}), 409
+
+    payload = request.get_json(silent=True) or {}
+    raw_target = str(payload.get("target_uid") or "").strip()
+    if not raw_target.isdigit() or int(raw_target) <= 0:
+        return jsonify({"ok": False, "error": "Enter a valid numeric Target UID."}), 400
+    target_uid = int(raw_target)
+
+    action = str(payload.get("action") or "follow").strip().lower()
+    if action not in ("follow", "unfollow"):
+        return jsonify({"ok": False, "error": "Action must be follow or unfollow."}), 400
+
+    region = str(payload.get("region") or "auto").strip().lower()
+    if region not in ("auto", "ind", "bd", "br", "us", "sac", "na"):
+        region = "auto"
+
+    try:
+        concurrency = int(payload.get("concurrency", 20))
+    except (TypeError, ValueError):
+        concurrency = 20
+    concurrency = max(1, min(200, concurrency))
+
+    with dbconn() as db:
+        rows = db.execute("SELECT * FROM bot_accounts WHERE user_id=? ORDER BY id", (uid,)).fetchall()
+        if not rows:
+            return jsonify({"ok": False, "error": "Import accounts first before starting Craftland Follow."}), 400
+        stamp = now()
+        cur = db.execute(
+            "INSERT INTO follow_runs(user_id,target_uid,action,region,concurrency,"
+            "status,total_accounts,started_at) VALUES(?,?,?,?,?,'running',?,?)",
+            (uid, str(target_uid), action, region, concurrency, len(rows), stamp),
+        )
+        run_id = int(cur.lastrowid)
+        db.commit()
+
+    accounts = [dict(r) for r in rows]
+    try:
+        follow_manager.start(
+            run_id=run_id,
+            user_id=uid,
+            accounts=accounts,
+            target_uid=target_uid,
+            action=action,
+            region=region,
+            concurrency=concurrency,
+        )
+    except Exception as exc:
+        with dbconn() as db:
+            db.execute(
+                "UPDATE follow_runs SET status='failed',stopped_at=?,error=? WHERE id=?",
+                (now(), str(exc), run_id),
+            )
+            db.commit()
+        return jsonify({"ok": False, "error": f"Could not start follow wave: {exc}"}), 500
+
+    return jsonify(
+        {
+            "ok": True,
+            "run_id": run_id,
+            "target_uid": str(target_uid),
+            "action": action,
+            "region": region,
+            "total_accounts": len(accounts),
+        }
+    )
+
+
+@app.route("/api/follow/stop", methods=["POST"])
+def api_follow_stop():
+    uid = get_user_id()
+    stopped = follow_manager.stop(uid, wait=4)
     return jsonify({"ok": True, "stopped": stopped})
 
 

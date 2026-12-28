@@ -1052,3 +1052,48 @@ def send_workshop_api(jwt: str, workshop_code: str, api_url: str) -> dict:
         raise RuntimeError("workshop API URL has no path")
     return _workshop_action(jwt, endpoint, workshop_code, parts.netloc,
                             parts.scheme)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  Craftland Follow / Unfollow (Free Fire client API)
+# ═══════════════════════════════════════════════════════════════════════
+FOLLOW_REGION_CONFIG = {
+    "IND": "https://client.ind.freefiremobile.com",
+    "BR": "https://client.us.freefiremobile.com",
+    "US": "https://client.us.freefiremobile.com",
+    "SAC": "https://client.us.freefiremobile.com",
+    "NA": "https://client.us.freefiremobile.com",
+}
+FOLLOW_DEFAULT_BASE_URL = "https://clientbp.ppmainecoonghj.com"
+
+
+def send_follow_action(jwt: str, target_uid: int, action: str = "follow",
+                       region: str = "IND") -> dict:
+    """POST /Follow or /Unfollow with AES-CBC encrypted protobuf {1: target_uid}."""
+    act = (action or "follow").strip().lower()
+    if act not in ("follow", "unfollow"):
+        raise ValueError("action must be 'follow' or 'unfollow'")
+    endpoint = "/Follow" if act == "follow" else "/Unfollow"
+    reg = (region or "").strip().upper()
+    base_url = FOLLOW_REGION_CONFIG.get(reg, FOLLOW_DEFAULT_BASE_URL)
+    encrypted = aes_enc(_serialize({1: int(target_uid)}))
+    url = f"{base_url.rstrip('/')}{endpoint}"
+    headers = {
+        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+        "Accept": "*/*",
+        "Accept-Encoding": "deflate, gzip",
+        "Authorization": f"Bearer {jwt}",
+        "X-Ga": "v1 1",
+        "Releaseversion": RELEASE_VERSION,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Unity-Version": "2018.4.12f1",
+    }
+    resp = _request("POST", url, headers=headers, data=encrypted,
+                    timeout=20, verify=TLS_VERIFY)
+    if resp.status_code != 200:
+        raise RuntimeError(f"{endpoint} HTTP {resp.status_code}")
+    root = parse_proto(resp.content)
+    val = _first(root, 1)
+    ok_res = True if val is None else bool(val)
+    return {"ok": ok_res, "status": resp.status_code,
+            "endpoint": endpoint, "base_url": base_url}
