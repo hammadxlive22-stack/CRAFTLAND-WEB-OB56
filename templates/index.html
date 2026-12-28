@@ -391,22 +391,28 @@
 
     .seg.wide {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       width: 100%;
       margin-bottom: 16px;
       padding: 4px;
       gap: 4px;
     }
     .seg.wide button {
-      padding: 9px 10px;
-      font-size: 0.74rem;
-      letter-spacing: 0.6px;
+      padding: 9px 6px;
+      font-size: 0.7rem;
+      letter-spacing: 0.5px;
     }
     .seg.wide button.follow-active {
       background: linear-gradient(135deg, rgba(157, 78, 221, 0.32), rgba(255, 42, 133, 0.26));
       color: #f5d0fe;
       font-weight: 700;
       box-shadow: 0 0 16px rgba(157, 78, 221, 0.28);
+    }
+    .seg.wide button.gen-active {
+      background: linear-gradient(135deg, rgba(0, 255, 136, 0.26), rgba(0, 245, 212, 0.24));
+      color: #a7f3d0;
+      font-weight: 700;
+      box-shadow: 0 0 16px rgba(0, 255, 136, 0.25);
     }
 
     .follow-stats {
@@ -561,7 +567,7 @@
       box-shadow: 0 10px 34px rgba(0, 245, 212, 0.35);
       overflow: hidden;
     }
-    .btn-ignite::before, .btn-follow-ignite::before {
+    .btn-ignite::before, .btn-follow-ignite::before, .btn-gen-ignite::before {
       content: "";
       position: absolute;
       top: 0;
@@ -578,6 +584,28 @@
       100% { left: 140%; }
     }
     .btn-follow-ignite { position: relative; overflow: hidden; }
+    .btn-gen-ignite {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      padding: 13px 16px;
+      font-size: 0.86rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 14px;
+      color: #020611;
+      background: linear-gradient(135deg, var(--green), var(--cyan));
+      box-shadow: 0 12px 30px rgba(0, 255, 136, 0.3), 0 0 22px rgba(0, 245, 212, 0.22);
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-gen-ignite:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 36px rgba(0, 255, 136, 0.48), 0 0 28px rgba(0, 245, 212, 0.35);
+    }
+    .btn-gen-ignite:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-ignite:hover:not(:disabled) {
       background-position: right center;
@@ -910,8 +938,9 @@
           </div>
 
           <div class="seg wide">
-            <button type="button" id="op-tab-match" class="active" onclick="switchOpMode('match')">⚡ MATCH LAUNCHER</button>
-            <button type="button" id="op-tab-follow" onclick="switchOpMode('follow')">💎 CRAFTLAND FOLLOW</button>
+            <button type="button" id="op-tab-match" class="active" onclick="switchOpMode('match')">⚡ MATCH</button>
+            <button type="button" id="op-tab-follow" onclick="switchOpMode('follow')">💎 FOLLOW</button>
+            <button type="button" id="op-tab-gen" onclick="switchOpMode('gen')">🧬 GENERATOR</button>
           </div>
 
           <form id="run-form" class="form-grid" onsubmit="startSession(event)">
@@ -1028,6 +1057,83 @@
                 <div class="follow-stat"><div class="v" id="fstat-proc">0/0</div><div class="k">Processed</div></div>
                 <div class="follow-stat"><div class="v" id="fstat-ok" style="color:var(--green)">0</div><div class="k">Succeeded</div></div>
                 <div class="follow-stat"><div class="v" id="fstat-fail" style="color:var(--red)">0</div><div class="k">Failed</div></div>
+              </div>
+            </div>
+          </form>
+
+          <!-- GUEST GENERATOR FORM -->
+          <form id="gen-form" class="form-grid hidden" onsubmit="startGenWave(event)">
+            <div class="field full">
+              <label for="gen-count">
+                <span>Accounts to Generate</span>
+                <span class="tag-pill br" id="gen-proxy-badge">100 PROXIES</span>
+              </label>
+              <input type="number" id="gen-count" value="50" min="1" max="5000" required />
+              <div class="chips">
+                <button type="button" class="chip" onclick="setGenCount(10)">10</button>
+                <button type="button" class="chip" onclick="setGenCount(50)">50</button>
+                <button type="button" class="chip" onclick="setGenCount(100)">100</button>
+                <button type="button" class="chip" onclick="setGenCount(500)">500</button>
+                <button type="button" class="chip" onclick="toggleProxyBox()" style="color:var(--cyan)">Edit Proxies</button>
+              </div>
+            </div>
+
+            <div class="field hidden full" id="proxy-box">
+              <label for="raw-proxies">Custom Proxies (http://user:pass@ip:port per line)</label>
+              <textarea id="raw-proxies" rows="3" placeholder="http://user:pass@ip:3129"></textarea>
+              <button type="button" class="btn btn-ghost" onclick="saveProxies()" style="margin-top:6px;">Save &amp; Reload Proxies</button>
+            </div>
+
+            <div class="field">
+              <label for="gen-prefix">Name &amp; Pass Prefix</label>
+              <input type="text" id="gen-prefix" value="HPXM" maxlength="10" required />
+            </div>
+
+            <div class="field">
+              <label for="gen-region">Server Region</label>
+              <select id="gen-region" disabled>
+                <option value="IND" selected>IND — India Only</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="gen-mode">Speed Mode</label>
+              <select id="gen-mode">
+                <option value="turbo" selected>Turbo (Max Speed)</option>
+                <option value="fast">Fast</option>
+                <option value="balanced">Balanced</option>
+                <option value="safe">Safe</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="gen-workers">Workers (Threads)</label>
+              <input type="number" id="gen-workers" value="12" min="1" max="50" required />
+            </div>
+
+            <div class="field full" style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:4px;">
+              <button type="submit" class="btn-gen-ignite" id="btn-gen-start">🧬 GENERATE IND ACCOUNTS</button>
+              <button type="button" class="btn btn-stop" id="btn-gen-stop" onclick="stopGenWave()" disabled>STOP</button>
+            </div>
+
+            <div class="field full">
+              <div class="meter-track" style="margin:6px 0 4px;">
+                <div class="meter-fill" id="gen-progress-bar" style="background:linear-gradient(90deg,var(--green),var(--cyan));"></div>
+              </div>
+              <div class="row-between" style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted);">
+                <span id="gen-status-text">Auto-imports to Vault · IND Server · Prefix HPXM</span>
+                <span id="gen-pct-text">0%</span>
+              </div>
+              <div class="follow-stats">
+                <div class="follow-stat"><div class="v" id="gstat-created" style="color:var(--green)">0/0</div><div class="k">Created</div></div>
+                <div class="follow-stat"><div class="v" id="gstat-fail" style="color:var(--red)">0</div><div class="k">Failed</div></div>
+                <div class="follow-stat" style="display:flex; flex-direction:column; justify-content:center; gap:4px;">
+                  <div style="display:flex; gap:4px; justify-content:center;">
+                    <button type="button" class="chip" onclick="downloadGen('json')" style="color:var(--cyan)">.JSON</button>
+                    <button type="button" class="chip" onclick="downloadGen('txt')" style="color:var(--green)">.TXT</button>
+                  </div>
+                  <div class="k">Download</div>
+                </div>
               </div>
             </div>
           </form>
@@ -1266,20 +1372,29 @@
 
     function switchOpMode(mode) {
       const isMatch = mode === 'match';
-      const tabMatch = document.getElementById('op-tab-match');
-      const tabFollow = document.getElementById('op-tab-follow');
-      tabMatch.classList.toggle('active', isMatch);
-      tabFollow.classList.toggle('follow-active', !isMatch);
+      const isFollow = mode === 'follow';
+      const isGen = mode === 'gen';
+      document.getElementById('op-tab-match').classList.toggle('active', isMatch);
+      document.getElementById('op-tab-follow').classList.toggle('follow-active', isFollow);
+      document.getElementById('op-tab-gen').classList.toggle('gen-active', isGen);
       document.getElementById('run-form').classList.toggle('hidden', !isMatch);
-      document.getElementById('follow-form').classList.toggle('hidden', isMatch);
+      document.getElementById('follow-form').classList.toggle('hidden', !isFollow);
+      document.getElementById('gen-form').classList.toggle('hidden', !isGen);
       const badge = document.getElementById('map-type-badge');
       if (isMatch) {
         detectMapType();
-      } else {
+      } else if (isFollow) {
         badge.textContent = 'CRAFTLAND FOLLOW';
         badge.className = 'tag-pill violet';
+      } else {
+        badge.textContent = 'HPXM · IND GEN';
+        badge.className = 'tag-pill br';
       }
     }
+
+    function setGenCount(n) { document.getElementById('gen-count').value = n; }
+    function toggleProxyBox() { document.getElementById('proxy-box').classList.toggle('hidden'); }
+    function downloadGen(fmt) { window.location.href = `/api/gen/download?format=${encodeURIComponent(fmt)}`; }
 
     function setFollowAction(act) {
       followAction = act;
@@ -1456,6 +1571,54 @@
       } catch (err) { toast(err.message, 'err'); }
     }
 
+    async function startGenWave(e) {
+      e.preventDefault();
+      const payload = {
+        count: parseInt(document.getElementById('gen-count').value, 10),
+        prefix: document.getElementById('gen-prefix').value.trim() || 'HPXM',
+        region: 'IND',
+        mode: document.getElementById('gen-mode').value,
+        workers: parseInt(document.getElementById('gen-workers').value, 10),
+      };
+      try {
+        const res = await fetch('/api/gen/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Generator failed');
+        toast(`Generator #${data.run_id} started · ${data.count} IND accounts (${data.prefix})`, 'ok');
+        switchTab('logs');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function stopGenWave() {
+      try {
+        const res = await fetch('/api/gen/stop', { method: 'POST' });
+        const data = await res.json();
+        toast(data.stopped ? 'Generator stop requested' : 'No active generator', 'ok');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
+    async function saveProxies() {
+      const raw = document.getElementById('raw-proxies').value;
+      try {
+        const res = await fetch('/api/gen/proxies', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ raw }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save proxies');
+        toast(`Saved & loaded ${data.proxy_count} proxies`, 'ok');
+        document.getElementById('proxy-box').classList.add('hidden');
+        refreshState();
+      } catch (err) { toast(err.message, 'err'); }
+    }
+
     async function clearLogs() {
       await fetch('/api/logs/clear', { method: 'POST' });
       refreshState();
@@ -1586,21 +1749,28 @@
         const f = s.follow || {};
         const fRunning = Boolean(f.running);
         const fStopping = Boolean(f.stopping);
+        const g = s.gen || {};
+        const gRunning = Boolean(g.running);
+        const gStopping = Boolean(g.stopping);
+
+        if (typeof g.proxy_count === 'number') {
+          document.getElementById('gen-proxy-badge').textContent = `${g.proxy_count} PROXIES`;
+        }
 
         const pill = document.getElementById('runner-pill');
         const pillText = document.getElementById('runner-pill-text');
         const stopBtn = document.getElementById('btn-stop-top');
         const startBtn = document.getElementById('btn-start');
 
-        if (s.stopping || fStopping) {
+        if (s.stopping || fStopping || gStopping) {
           pill.className = 'live-pill stopping';
           pillText.textContent = 'STOPPING';
-        } else if (s.running && fRunning) {
-          pill.className = 'live-pill running';
-          pillText.textContent = 'MATCH + FOLLOW';
         } else if (s.running) {
           pill.className = 'live-pill running';
           pillText.textContent = 'LIVE';
+        } else if (gRunning) {
+          pill.className = 'live-pill running';
+          pillText.textContent = 'GENERATING';
         } else if (fRunning) {
           pill.className = 'live-pill running';
           pillText.textContent = 'FOLLOWING';
@@ -1616,6 +1786,24 @@
         document.getElementById('btn-follow-start').disabled = fRunning;
         document.getElementById('btn-follow-stop').disabled = !fRunning;
         document.getElementById('btn-follow-stop').classList.toggle('armed', fRunning);
+
+        document.getElementById('btn-gen-start').disabled = gRunning;
+        document.getElementById('btn-gen-stop').disabled = !gRunning;
+        document.getElementById('btn-gen-stop').classList.toggle('armed', gRunning);
+
+        const gr = g.latest_run;
+        if (gr) {
+          const gTarget = gr.count || 0;
+          const gCreated = gr.created || 0;
+          const gFail = gr.failed || 0;
+          const gPct = gTarget > 0 ? Math.min(100, Math.round((gCreated / gTarget) * 100)) : 0;
+          document.getElementById('gen-progress-bar').style.width = gPct + '%';
+          document.getElementById('gen-pct-text').textContent = gPct + '%';
+          document.getElementById('gstat-created').textContent = `${gCreated}/${gTarget}`;
+          document.getElementById('gstat-fail').textContent = gFail;
+          document.getElementById('gen-status-text').textContent =
+            `#${gr.id} · ${gr.prefix} (${gr.region}) · ${String(gr.status || '').toUpperCase()}`;
+        }
 
         document.getElementById('kpi-likes').textContent = s.likes || 0;
 
