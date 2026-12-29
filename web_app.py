@@ -634,7 +634,7 @@ def api_gen_start():
     except (TypeError, ValueError):
         workers = None
     if workers is not None:
-        workers = max(1, min(50, workers))
+        workers = max(1, min(100, workers))
 
     stamp = now()
     with dbconn() as db:
@@ -731,7 +731,9 @@ def api_gen_proxies():
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
     if not lines:
         return jsonify({"ok": False, "error": "No valid proxy lines found."}), 400
-    (ROOT / "proxies.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    text = "\n".join(lines) + "\n"
+    (ROOT / "proxies.txt").write_text(text, encoding="utf-8")
+    (WEB / "ind_proxies.txt").write_text(text, encoding="utf-8")
     cnt = reload_proxies()
     return jsonify({"ok": True, "proxy_count": cnt})
 

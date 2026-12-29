@@ -1,51 +1,71 @@
 """Protocol constants, magic bytes, raw packet payloads."""
 
-import os as _os
+AES_KEY = b"&l87h*%W9j45j$ya"
+AES_IV  = b"Jh7%$ga$yei*tap#"
 
-
-def _env(name: str, default: str) -> str:
-    """Deployment override for a protocol constant (empty env = default)."""
-    return (_os.environ.get(name) or "").strip() or default
-
-
-AES_KEY = b'4>!?DMF*4U+:T$.4'
-AES_IV  = b'tru1*eN!tIC.b}j~'
-
-# The defaults below are the protocol values this build was captured with.
-# Every credential/endpoint can be overridden from the environment so a
-# deployment does not have to edit source (JNL_CLIENT_SECRET, JNL_APP_ID,
-# JNL_OAUTH_URL, JNL_MAJOR_LOGIN_URL, JNL_GETLOGIN_HOST, ...).
-CLIENT_SECRET   = _env("JNL_CLIENT_SECRET",
-                       "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3")
-APP_ID          = _env("JNL_APP_ID", "100067")
-OAUTH_URL       = _env("JNL_OAUTH_URL",
-                       "https://100067.connect.garena.com/oauth/guest/token/grant")
-MAJOR_LOGIN_URL = _env("JNL_MAJOR_LOGIN_URL",
-                       "https://loginbp.ppmainecoonghj.com/MajorLogin")
-GETLOGIN_HOST   = _env("JNL_GETLOGIN_HOST", "clientbp.freefireind.in")
-CLIENT_VERSION  = _env("JNL_CLIENT_VERSION", "1.135.3")
-RELEASE_VERSION = _env("JNL_RELEASE_VERSION", "OB56")
-REGION          = _env("JNL_REGION", "IND")
+CLIENT_SECRET   = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
+APP_ID          = "100067"
+OAUTH_URL       = "https://100067.connect.garena.com/oauth/guest/token/grant"
+# Legacy constant (ab protocol.py ka REGIONS table use hota hai —
+# MidxLogin.py wala naya host + per-region URLs).
+MAJOR_LOGIN_URL = "https://loginbp.ppmainecoonghj.com/MajorLogin"
+GETLOGIN_HOST   = "client.ind.freefiremobile.com"
+CLIENT_VERSION  = "1.135.2"      # clean default identity (og_profiles_v2 f7)
+RELEASE_VERSION = "OB56"
+GAME_VERSION_CODE = "2019121492"  # clean default identity (f83)
+GA_SV           = "1794926872"
+UNITY_VERSION   = "2018.4.12f1"  # workshop HTTP path (reference parity); login uses UNITY_LOGIN_VERSION
+REGION          = "IND"
 
 # TCP
 CONNECT_TIMEOUT = 15
 PRELOAD_WAIT    = 10
 MATCH_WAIT      = 45
-TCP_HEARTBEAT   = 1.0
+TCP_HEARTBEAT   = 8.0    # fresh capture: bare 0214 keepalive every ~8s
 
 # UDP
 ENTITY_WAIT     = 60  # mass-load me server sync late aata hai, join-confirm ke liye wait
-PING_INTERVAL   = 1.0
-MATCH_LIFETIME  = 600.0   # keep pinging each match this long after join
+PING_INTERVAL   = 1.017  # fresh capture median ping gap ~1016.7 ms
+PING_FIRST_DELAY = 0.737 # fresh capture first C ping at t+736.78 ms
+MATCH_LIFETIME  = 320.0   # keep pinging each match this long after join
 IDLE_INTERVAL   = 1.0
 ACK_FORCE_AFTER = 0.5
 
-DEFAULT_MASK    = "01324"
-UDP_DEVICE_ID   = "2019118527"
-UDP_CLIENT_IP   = "127.0.0.1"
+DEFAULT_MASK    = "02431"       # fresh capture CRAFTLAND field42 mask
+UDP_DEVICE_ID   = "2019121492"   # fallback only; auth448 uses profile f83
+UDP_CLIENT_IP   = "1.6.0.1"      # fallback only; auth448 uses region-pinned IP
 UDP_DEVICE_HASH = "d433a028b9e47b23a3ca1b2c8af23f72354231e42e0cbc394ec3900f69238810"
-PING_TICK_BASE  = 26_000_000
-PING_MSG_KEYS   = (0x66, 0x6D, 0x69, 0x6C, 0x6B, 0x6E, 0x6F, 0x70)
+PING_TICK_BASE  = 636748         # fresh capture: tick = base + 2 ms since UDP start
+PING_MSG_KEYS   = tuple(range(0x64, 0x6E))  # capture msg keys 0x64..0x6d
+# AUTH-448 8-byte session/device token. Fresh capture had 9cc2aad3b8ddafdf
+# (old live-join token was a0c5c7d7ebe598df); derivation is hidden in TLS,
+# so keep the known-good default and allow overriding on the builder.
+AUTH448_TOKEN_HEX = "a0c5c7d7ebe598df"
+# AUTH-447: fresh capture decoded 506B content = 008001 + 64-char hex +
+# 439B opaque per-session blob (no public derivation; captured verbatim).
+AUTH447_HASH_HEX = "771ef8c1748b2b1f94f49d2fc272c59f7c907fd1042b183314b424c17249d84d"
+AUTH447_BLOB_HEX = (
+    "ea0629f9d2d1fdcfbc46533f48da9662d25d1806f325ea73147f69416472aeaae7"
+    "6c91312d0d97163daa3113dc03ceee2be9d4d273bdfe82ac2ae2183d0c65c361c4"
+    "0f6d64db55876a7bdc26362944c4a5b9fc3d58fb265a773761e7e6bcb30f83946a"
+    "75d0b33cce3cb1c21d76eb2426e78d81b841ccb2e28a7a8054f9a02209d7d6aeea"
+    "e8fdc2b86d91def2e6cfb8a312e8b82a41123946b8c274c2b0b70667d3b642ab0f"
+    "3fa4bd98e6a2b0daa51bbba94502882e86371a0b2fe29bac90ab8cc292cd92456f"
+    "6ff57e6a738672def1b08f96bbff58015437ec81d4a703268f63287e2d030617467b"
+    "2d5f2f7bf4e89279573408020a7bcfa410957fa94f79faa3dabf8374750db0dd7c39c"
+    "37edbf8b709dcfce14b955e996f82c5ae3656cb772ced58d94488f3a0df1d010087f"
+    "eb686cabb1bcb344d00009b8643ba8acb78834b40402d78df2d539820ec09032548f"
+    "2c2d271bd043977462d45b597f582f4744ed037c73880a1b33626694547aef5a1c91"
+    "8f4e46818c1088da89aeb21f522e05dad3235ec15aec711ae8cb0e87bb37e4fb9ed8"
+    "abd8877019027bedb7e36c0a4ce1ebe5abb78cfc03fce2678b9140995b9a6390af1d"
+    "2f63a"
+)
+
+# TCP fresh-capture timing (2026-12-21 CRAFTLAND)
+TCP_AUTH_FIRST_BYTE = 0x81  # live-known-good value; fresh capture varied 0x91/0x7a
+TCP_AUTH_WAIT        = 0.65  # CRAFTLAND fresh: 1d14 ~0.65s after AUTH
+TCP_PRELOAD_DELAY    = 2.1   # CRAFTLAND fresh: preload 0e14 ~2.1s after 1d14
+AUTH447_DELAY        = 0.84  # CRAFTLAND fresh: 447/448 ~0.84s after S 3044/3045
 
 # TCP opcodes
 MATCH_OPCODE  = "0e14"
@@ -100,6 +120,7 @@ MATCH_START_HEX_STANDARD = (
 # ─────────────────────────────────────────────────────────────────────
 #  CRAFTLAND MATCH-START — 1463 bytes, map ID "068B6C8B…Q465"
 #  Replace the 36-char ID and full form "#FREEFIRE<id>/1" with user's.
+#  Source: packet seq 9 / 19 C2S 0e14 plaintext from capture.
 # ─────────────────────────────────────────────────────────────────────
 MATCH_START_HEX_CRAFTLAND = (
     "083312b20b080112243036384236433842373030424539433136353736304436354145443838363034513436352a0801090a121920272930064202656e70017a970a"
@@ -107,3 +128,14 @@ MATCH_START_HEX_CRAFTLAND = (
     "8a01430a1043726166746c616e645f536561726368122f2346524545464952453036384236433842373030424539433136353736304436354145443838363034513436352f31"
     "920115615f35383639353436383234333431333833393737"
 )
+# ANTIBAN jitter
+PING_JITTER = 0.6
+IDLE_JITTER = 0.5
+TCP_HEARTBEAT_JITTER = 0.05  # fresh capture bare 0214 ~8.005s spacing
+
+# Real-client HTTP identity (latest HAR capture 2026-12-21)
+UNITY_LOGIN_VERSION = "2018.4.12f1"
+UNITY_LOGIN_UA = ("UnityPlayer/2018.4.12f1 "
+                  "(UnityWebRequest/1.0, libcurl/8.5.0-DEV)")
+MSDK_UA_TMPL = ("GarenaMSDK/4.0.44(SM-A546E ;Android 15;{lang};{region};"
+                "app 2.136.4 2019118645;)")
