@@ -1,20 +1,18 @@
-"""Guest Account Generator runner using MIDx GuestGen engine.
+"""Guest Account Generator runner using MIDX_GEN_HPX_OKK (`midx_guestgen`).
 
-Runs `midx_gen.AccountGenerator.create_one` concurrently with proxy
-rotation (`proxies.txt`), IND server only, `HPXM` prefix for both
-nickname and password by default, auto-importing every created account
-into `bot_accounts` and streaming live logs into `bot_logs`.
+Drives `midx_guestgen.generate_batch` for IND server only, using the
+pre-loaded proxy pool (`webapp/ind_proxies.txt` / `proxies.txt`),
+with `HPXM` prefix for both nickname and password by default,
+auto-importing every created account into `bot_accounts`.
 """
 from __future__ import annotations
 
 import json
 import os
-import random
 import sqlite3
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -24,15 +22,15 @@ if str(BASE_DIR) not in sys.path:
 if str(PARENT_DIR) not in sys.path:
     sys.path.insert(0, str(PARENT_DIR))
 
-import midx_gen  # noqa: E402
+import midx_guestgen as g  # noqa: E402
 
 DB_PATH = Path(os.environ.get("JNL_DATA_DIR", str(BASE_DIR / "instance"))).expanduser() / "jnlnalso.db"
 
 MODE_CFG = {
-    "safe": {"name": "SAFE", "workers": 2, "stagger": (0.8, 1.5)},
-    "balanced": {"name": "BALANCED", "workers": 4, "stagger": (0.4, 0.9)},
-    "fast": {"name": "FAST", "workers": 8, "stagger": (0.2, 0.5)},
-    "turbo": {"name": "TURBO", "workers": 12, "stagger": (0.05, 0.25)},
+    "safe": {"name": "SAFE", "workers": 10},
+    "balanced": {"name": "BALANCED", "workers": 20},
+    "fast": {"name": "FAST", "workers": 30},
+    "turbo": {"name": "TURBO", "workers": 40},
 }
 
 
@@ -48,12 +46,20 @@ def _open_db() -> sqlite3.Connection:
 
 
 def get_proxy_count() -> int:
-    return len(midx_gen.PROXY_LIST)
+    try:
+        return len(g._load_local_relays())
+    except Exception:
+        return 0
 
 
 def reload_proxies() -> int:
-    midx_gen.PROXY_LIST = midx_gen.load_proxies()
-    return len(midx_gen.PROXY_LIST)
+    try:
+        g._RELAY_DEAD.clear()
+        g._RELAYS.clear()
+        g._RELAYS.extend(g._load_local_relays())
+        return len(g._RELAYS)
+    except Exception:
+        return 0
 
 
 class _GenJob:
@@ -73,7 +79,7 @@ class _GenJob:
         self.count = max(1, int(count))
         self.mode_name = (mode or "turbo").strip().lower()
         self.mode_cfg = MODE_CFG.get(self.mode_name, MODE_CFG["turbo"])
-        self.workers = max(1, min(50, int(workers or self.mode_cfg["workers"])))
+        self.workers = max(1, min(100, int(workers or self.mode_cfg["workers"])))
         self.prefix = (prefix or "HPXM").strip() or "HPXM"
         self.region = "IND"  # IND server only
         self.active_mode = bool(active_mode)
@@ -99,58 +105,61 @@ class _GenJob:
         )
 
     def _run(self) -> None:
-        reload_proxies()
-        proxy_cnt = len(midx_gen.PROXY_LIST)
-        stagger_range = self.mode_cfg["stagger"]
+        proxy_cnt = reload_proxies()
+        g.BASE_NAME = self.prefix
+        g.PASSWORD_PREFIX = self.prefix
 
         with _open_db() as db:
             self._log(
                 db,
                 "INFO",
-                f"[MIDx GENERATOR] Starting {self.count} IND accounts · Prefix={self.prefix} · "
-                f"Mode={self.mode_cfg['name']} · Workers={self.workers} · Proxies={proxy_cnt}",
+                f"[HPX/OKK GEN] Starting {self.count} IND accounts · Prefix={self.prefix} · "
+                f"Mode={self.mode_cfg['name']} · Workers={self.workers} · Relays={proxy_cnt}",
             )
             db.commit()
 
         results: list[dict] = []
-        res_lock = threading.Lock()
-        reserved = 0
+        seen_uids: set[str] = set()
         failed = 0
         final_status = "completed"
         err_msg = None
 
-        def _worker(worker_idx: int) -> None:
-            nonlocal reserved, failed
-            if worker_idx > 0:
-                if self.stop_event.wait(worker_idx * random.uniform(*stagger_range)):
-                    return
-            while not self.stop_event.is_set():
-                with res_lock:
-                    if len(results) >= self.count or reserved >= self.count:
-                        return
-                    reserved += 1
-                try:
-                    acc = midx_gen.AccountGenerator.create_one(
-                        region=self.region,
-                        prefix=self.prefix,
-                        password_prefix=self.prefix,
-                        active_mode=self.active_mode,
-                    )
-                    if not isinstance(acc, dict):
-                        raise RuntimeError("Account creation returned None (rate limit or proxy error)")
-                    uid = str(acc.get("uid") or "").strip()
-                    pwd = str(acc.get("password") or "").strip()
-                    name = str(acc.get("name") or "").strip()
-                    if not uid or not pwd:
-                        raise RuntimeError("Empty UID/password returned")
+        try:
+            while len(results) < self.count and not self.stop_event.is_set():
+                need = self.count - len(results)
+                chunk = min(25, max(need, 5))
+                batch = g.generate_batch(
+                    chunk,
+                    self.region,
+                    workers=self.workers,
+                    stop_evt=self.stop_event,
+                ) or []
 
-                    stamp = _now()
-                    with res_lock:
-                        results.append(acc)
-                        cur_created = len(results)
-                        cur_failed = failed
-
+                if not batch:
+                    failed += 1
                     with _open_db() as db:
+                        db.execute(
+                            "UPDATE gen_runs SET failed=? WHERE id=?",
+                            (failed, self.run_id),
+                        )
+                        self._log(db, "WARN", "[HPX/OKK GEN] Batch returned 0 accounts, retrying...")
+                        db.commit()
+                    if self.stop_event.wait(1.0):
+                        break
+                    continue
+
+                stamp = _now()
+                with _open_db() as db:
+                    for acc in batch:
+                        if len(results) >= self.count:
+                            break
+                        uid = str(acc.get("uid") or "").strip()
+                        pwd = str(acc.get("password") or acc.get("pass") or "").strip()
+                        name = str(acc.get("name") or "").strip()
+                        if not uid or not pwd or uid in seen_uids:
+                            continue
+                        seen_uids.add(uid)
+                        results.append(acc)
                         db.execute(
                             "INSERT INTO bot_accounts(user_id,uid,password,status,created_at,updated_at) "
                             "VALUES(?,?,?,'idle',?,?) "
@@ -158,37 +167,16 @@ class _GenJob:
                             "status='idle', fail_streak=0, last_error=NULL, updated_at=excluded.updated_at",
                             (self.user_id, uid, pwd, stamp, stamp),
                         )
-                        db.execute(
-                            "UPDATE gen_runs SET created=?, failed=?, accounts_json=? WHERE id=?",
-                            (cur_created, cur_failed, json.dumps(results), self.run_id),
-                        )
                         self._log(
                             db,
                             "OK",
-                            f"[MIDx {cur_created}/{self.count}] UID:{uid} · Name:{name} · Pass:{pwd} ({self.region})",
+                            f"[GEN {len(results)}/{self.count}] UID:{uid} · Name:{name} · Pass:{pwd} ({acc.get('region') or self.region})",
                         )
-                        db.commit()
-                except Exception as exc:
-                    with res_lock:
-                        reserved -= 1
-                        failed += 1
-                        cur_created = len(results)
-                        cur_failed = failed
-                    with _open_db() as db:
-                        db.execute(
-                            "UPDATE gen_runs SET created=?, failed=? WHERE id=?",
-                            (cur_created, cur_failed, self.run_id),
-                        )
-                        self._log(db, "WARN", f"[MIDx RETRY] {str(exc)[:140]}")
-                        db.commit()
-                    if self.stop_event.wait(random.uniform(0.5, 1.4)):
-                        return
-
-        try:
-            with ThreadPoolExecutor(max_workers=self.workers) as pool:
-                futs = [pool.submit(_worker, i) for i in range(self.workers)]
-                for fut in as_completed(futs):
-                    fut.result()
+                    db.execute(
+                        "UPDATE gen_runs SET created=?, failed=?, accounts_json=? WHERE id=?",
+                        (len(results), failed, json.dumps(results), self.run_id),
+                    )
+                    db.commit()
         except Exception as exc:
             final_status = "failed"
             err_msg = str(exc)
@@ -212,7 +200,7 @@ class _GenJob:
                 self._log(
                     db,
                     "OK" if final_status == "completed" else "WARN",
-                    f"[MIDx GENERATOR] Wave {final_status}: {len(results)}/{self.count} IND accounts created & imported to Vault.",
+                    f"[HPX/OKK GEN] Wave {final_status}: {len(results)}/{self.count} IND accounts created & imported to Vault.",
                 )
                 db.commit()
 

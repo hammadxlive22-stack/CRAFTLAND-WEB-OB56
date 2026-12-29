@@ -110,7 +110,8 @@ class _FollowJob:
                 return uid, False, "Cancelled"
             self._pace_login()
             try:
-                sess = login(uid, pwd)
+                req_reg = None if self.region == "auto" else self.region.upper()
+                sess = login(uid, pwd, region=req_reg)
                 break
             except Exception as exc:
                 last_err = str(exc)

@@ -13,6 +13,7 @@ same login / MATCH-START / UDP join flow is used as the CLI tools.
 """
 
 import asyncio
+import hashlib
 import os
 import queue
 import socket
@@ -33,14 +34,15 @@ from constants import (  # noqa: E402
     MATCH_OPCODE, PRELOAD_HEX, CONNECT_TIMEOUT, PRELOAD_WAIT, MATCH_WAIT,
     TCP_HEARTBEAT, ENTITY_WAIT, PING_INTERVAL, IDLE_INTERVAL,
     ACK_FORCE_AFTER, DEFAULT_MASK, PING_TICK_BASE,
+    TCP_AUTH_WAIT, TCP_PRELOAD_DELAY, AUTH447_DELAY, PING_FIRST_DELAY,
 )
 from protocol import (  # noqa: E402
-    login, tcp_frame, tcp_heartbeat, aes_enc, region_byte, FrameReader,
+    login, tcp_frame, tcp_heartbeat, tcp_auth_header, aes_enc, region_byte, FrameReader,
     parse_proto, _first, to_int, to_str, _resolve_mask, find_udp_server,
-    pkt_hello, pkt_ack, pkt_auth3043, pkt_prepare447, pkt_join448, pkt_join_extra, pkt_ping, pkt_idle,
+    pkt_hello, pkt_ack, pkt_auth3043, pkt_auth447, pkt_auth448, pkt_ping, pkt_idle,
     decode_header, udp_dec, strip_tea_pad, parse_player_sync, resolve_host,
     _fv, _fb, _fs, send_workshop_api,
-    build_match_start, parse_map_code,
+    build_match_start, parse_map_code, client_build_id,
 )
 from resilience import LOGIN_CIRCUIT  # noqa: E402
 
@@ -844,29 +846,26 @@ class Runner:
         hb_task = None
         try:
             enc = aes_enc(s["jwt"].encode(), s["key"], s["iv"])
-            auth = (bytes([0x8d, region_byte(s["region"])])
-                    + int(s["acc_id"]).to_bytes(8, "big")
-                    + int(s["kts"]).to_bytes(4, "big")
-                    + bytes(4)
-                    + int(s["kts"]).to_bytes(4, "big")
-                    + len(enc).to_bytes(4, "big") + enc)
+            auth = tcp_auth_header(s["acc_id"], s["region"], int(s["kts"]), enc)
             writer.write(auth)
             await writer.drain()
+            hb_task = asyncio.create_task(
+                tcp_heartbeat(writer, hb_stop, s, TCP_HEARTBEAT))
 
             # drain AUTH response window
-            end = time.time() + 2.5
+            end = time.time() + TCP_AUTH_WAIT
             while time.time() < end:
                 if self.stopped:
                     raise StopRequested()
-                frame = await fr.next_frame(timeout=0.4)
+                frame = await fr.next_frame(timeout=0.5)
                 if frame is None and reader.at_eof():
                     raise RuntimeError("server closed after AUTH")
 
-            c = (_fv(1, 6) + _fb(2, _fv(1, 3) + _fs(2, "2019121269")
+            c = (_fv(1, 6) + _fb(2, _fv(1, 3) + _fs(2, client_build_id())
                                  + _fv(3, 2) + _fv(4, 1)))
             writer.write(tcp_frame("1d14", c, s["key"], s["iv"]))
             await writer.drain()
-            await self._sleep(0.4)
+            await self._sleep(TCP_PRELOAD_DELAY)
 
             writer.write(tcp_frame(MATCH_OPCODE, bytes.fromhex(PRELOAD_HEX),
                                    s["key"], s["iv"]))
@@ -876,12 +875,14 @@ class Runner:
             while time.time() < end:
                 if self.stopped:
                     raise StopRequested()
-                frame = await fr.next_frame(timeout=0.4)
+                frame = await fr.next_frame(timeout=0.5)
                 if frame is None:
                     if reader.at_eof():
                         raise RuntimeError("server closed during preload")
                     continue
                 op, payload = frame
+                if op.hex() == "df00":
+                    continue
                 if op.hex() != "0e00":
                     continue
                 tree = parse_proto(payload)
@@ -891,19 +892,19 @@ class Runner:
             writer.write(tcp_frame(MATCH_OPCODE, self.raw_match_start,
                                    s["key"], s["iv"]))
             await writer.drain()
-            hb_task = asyncio.create_task(
-                tcp_heartbeat(writer, hb_stop, s, TCP_HEARTBEAT))
 
             end = time.time() + MATCH_WAIT
             while time.time() < end:
                 if self.stopped:
                     raise StopRequested()
-                frame = await fr.next_frame(timeout=0.5)
+                frame = await fr.next_frame(timeout=1.0)
                 if frame is None:
                     if reader.at_eof():
                         raise RuntimeError("server closed before match response")
                     continue
                 op, payload = frame
+                if op.hex() == "df00":
+                    continue
                 if op.hex() != "0e00":
                     continue
                 tree = parse_proto(payload)
@@ -1062,8 +1063,13 @@ class Runner:
             return False
 
         async def ping_loop():
+            try:
+                await asyncio.wait_for(stop_udp.wait(), timeout=PING_FIRST_DELAY)
+                return
+            except asyncio.TimeoutError:
+                pass
             while not stop_udp.is_set():
-                tick = (PING_TICK_BASE - 2 * int(
+                tick = (PING_TICK_BASE + 2 * int(
                     (time.time() - t_ping[0]) * 1000)) & 0xFFFFFFFF
                 try:
                     await loop.sock_sendall(sock, pkt_ping(tick, key, mask))
@@ -1098,55 +1104,46 @@ class Runner:
                     await send_ack(highest, force=True)
 
         ping_task = asyncio.create_task(ping_loop())
-        idle_task = asyncio.create_task(idle_loop())
+        idle_task = None
 
         try:
-            # pkt_hello with up to 3 tries before giving up on this server.
+            suffix = str(1000 + int(hashlib.sha256(str(match["account_id"]).encode()).hexdigest()[:4], 16) % 9000)
             hello_ok = False
             for _attempt in range(3):
                 if self.stopped:
                     raise StopRequested()
-                await tx(pkt_hello(str(match["account_id"]),
-                                   str(1000 + int(time.time()) % 9000), key, mask))
+                await tx(pkt_hello(str(match["account_id"]), suffix, key, mask))
                 if await wait_for(lambda h: h["cmd"] == 1 and h["msg_key"] != 0x5E, 8.0):
                     hello_ok = True
                     break
             if not hello_ok:
                 return False
 
-            # Keepalive loops only run after the server confirmed pkt_hello.
-            ping_task = asyncio.create_task(ping_loop())
-            idle_task = asyncio.create_task(idle_loop())
-
-            # pkt_auth3043 pair with up to 2 tries.
+            # pkt_auth3043 pair (CHINNU fresh capture: order 0/1, msg_key 0x5a/0x5d)
             auth_ok = False
             for _attempt in range(2):
                 if self.stopped:
                     raise StopRequested()
                 await tx(pkt_auth3043(1, match["account_id"], match["match_id"],
-                                      key, mask, order_id=0, msg_key=0x60))
+                                      key, mask, order_id=0, msg_key=0x5A))
                 await tx(pkt_auth3043(2, match["account_id"], match["match_id"],
-                                      key, mask, order_id=1, msg_key=0x5E))
+                                      key, mask, order_id=1, msg_key=0x5D))
                 if await wait_for(lambda h: h["cmd"] in (3044, 3045), 8.0):
                     auth_ok = True
                     break
             if not auth_ok:
                 return False
 
-            await self._sleep(1.0)
+            await self._sleep(AUTH447_DELAY)
             join_packets = [
-                pkt_prepare447(key, mask, order_id=2, msg_key=0x5E),
-                pkt_join448(match["account_id"], match["match_id"],
-                            s.get("nickname") or "",
-                            self.map_code, match["room_name"],
-                            match["udp_server"].rsplit(":", 1)[0],
-                            key, mask, order_id=3, msg_key=0x60),
-            ] + list(pkt_join_extra(key, mask, first_order_id=4))
-            for pkt in join_packets[:2]:
+                pkt_auth447(key, mask, order_id=2, msg_key=0x61),
+                pkt_auth448(match["account_id"], match["match_id"],
+                            match["room_code"], match["room_name"],
+                            key, mask, order_id=3, msg_key=0x5C,
+                            uid=uid, region=s.get("region") or "IND"),
+            ]
+            for pkt in join_packets:
                 await tx(pkt)
-            for extra in join_packets[2:]:
-                await tx(extra)
-                await asyncio.sleep(0.2)
 
             end = time.time() + ENTITY_WAIT
             seen_cmds = []
