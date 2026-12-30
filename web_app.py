@@ -288,7 +288,8 @@ def api_state():
         ).fetchone()
         latest = db.execute(
             "SELECT id,map_code,code_type,match_time,delay,rounds,concurrency,"
-            "status,total_bots,joined,points,started_at,stopped_at,error "
+            "status,total_bots,joined,points,follow_target_uid,follow_after_matches,"
+            "follows_sent,follows_failed,started_at,stopped_at,error "
             "FROM match_runs WHERE user_id=? ORDER BY id DESC LIMIT 1",
             (uid,),
         ).fetchone()
@@ -298,7 +299,9 @@ def api_state():
             (uid,),
         ).fetchall()
         hist_rows = db.execute(
-            "SELECT id,map_code,code_type,status,joined,total_bots,rounds,points,started_at,stopped_at "
+            "SELECT id,map_code,code_type,status,joined,total_bots,rounds,points,"
+            "follow_target_uid,follow_after_matches,follows_sent,follows_failed,"
+            "started_at,stopped_at "
             "FROM match_runs WHERE user_id=? ORDER BY id DESC LIMIT 20",
             (uid,),
         ).fetchall()
@@ -351,6 +354,8 @@ def api_state():
             "running": running,
             "stopping": stopping,
             "likes": activity.get("likes", 0),
+            "follows": activity.get("follows", 0),
+            "follows_failed": activity.get("follows_failed", 0),
             "accounts": {
                 "total": int(cnt["total"] or 0),
                 "idle": int(cnt["idle"] or 0),
@@ -464,6 +469,13 @@ def api_run_start():
         delay = float(payload.get("delay", 3))
         rounds = int(payload.get("rounds", 1))
         concurrency = int(payload.get("concurrency", 100))
+        raw_follow_uid = str(payload.get("follow_target_uid") or "0").strip() or "0"
+        if not raw_follow_uid.isdigit():
+            raise ValueError("Follow Target UID must be numeric (0 to disable).")
+        follow_target_uid = int(raw_follow_uid)
+        follow_after_matches = int(payload.get("follow_after_matches", 3))
+        if follow_after_matches < 0:
+            raise ValueError("Follow After Matches must be >= 0.")
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Invalid settings: {exc}"}), 400
 
@@ -471,6 +483,7 @@ def api_run_start():
     delay = max(0.0, min(86400.0, delay))
     rounds = max(1, min(999999999, rounds))
     concurrency = max(1, min(1000, concurrency))
+    follow_after_matches = max(0, min(100000, follow_after_matches))
 
     with dbconn() as db:
         rows = db.execute("SELECT * FROM bot_accounts WHERE user_id=? ORDER BY id", (uid,)).fetchall()
@@ -483,8 +496,12 @@ def api_run_start():
         )
         cur = db.execute(
             "INSERT INTO match_runs(user_id,map_code,code_type,match_time,delay,rounds,concurrency,"
-            "status,total_bots,started_at) VALUES(?,?,?,?,?,?,?,'starting',?,?)",
-            (uid, map_id, kind, match_time, delay, rounds, concurrency, len(rows), stamp),
+            "follow_target_uid,follow_after_matches,status,total_bots,started_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,'starting',?,?)",
+            (
+                uid, map_id, kind, match_time, delay, rounds, concurrency,
+                follow_target_uid, follow_after_matches, len(rows), stamp,
+            ),
         )
         run_id = int(cur.lastrowid)
         db.commit()
@@ -502,6 +519,8 @@ def api_run_start():
             rounds=rounds,
             concurrency=concurrency,
             like_api_url=like_url,
+            follow_target_uid=follow_target_uid,
+            follow_after_matches=follow_after_matches,
         )
     except Exception as exc:
         with dbconn() as db:
@@ -519,6 +538,8 @@ def api_run_start():
             "map_code": map_id,
             "kind": kind,
             "total_bots": len(accounts),
+            "follow_target_uid": follow_target_uid,
+            "follow_after_matches": follow_after_matches,
         }
     )
 
@@ -543,12 +564,10 @@ def api_follow_start():
     target_uid = int(raw_target)
 
     action = str(payload.get("action") or "follow").strip().lower()
-    if action not in ("follow", "unfollow"):
-        return jsonify({"ok": False, "error": "Action must be follow or unfollow."}), 400
+    if action != "follow":
+        return jsonify({"ok": False, "error": "Only follow is supported (STORMY-FX parity)."}), 400
 
-    region = str(payload.get("region") or "auto").strip().lower()
-    if region not in ("auto", "ind", "bd", "br", "us", "sac", "na"):
-        region = "auto"
+    region = "IND"
 
     try:
         concurrency = int(payload.get("concurrency", 20))
@@ -559,7 +578,7 @@ def api_follow_start():
     with dbconn() as db:
         rows = db.execute("SELECT * FROM bot_accounts WHERE user_id=? ORDER BY id", (uid,)).fetchall()
         if not rows:
-            return jsonify({"ok": False, "error": "Import accounts first before starting Craftland Follow."}), 400
+            return jsonify({"ok": False, "error": "Import accounts first before starting Follow."}), 400
         stamp = now()
         cur = db.execute(
             "INSERT INTO follow_runs(user_id,target_uid,action,region,concurrency,"
@@ -735,6 +754,16 @@ def api_gen_proxies():
     (ROOT / "proxies.txt").write_text(text, encoding="utf-8")
     (WEB / "ind_proxies.txt").write_text(text, encoding="utf-8")
     cnt = reload_proxies()
+    try:
+        import protocol
+        protocol.reload_proxy_pool()
+    except Exception:
+        pass
+    try:
+        from stormy_follow import proxy_pool
+        proxy_pool.reload()
+    except Exception:
+        pass
     return jsonify({"ok": True, "proxy_count": cnt})
 
 

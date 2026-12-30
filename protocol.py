@@ -1115,6 +1115,17 @@ def proxy_pool_disabled() -> bool:
         return _PROXY_FAIL["disabled"]
 
 
+def reload_proxy_pool() -> int:
+    with _PROXY_POOL["lock"]:
+        _PROXY_POOL["list"] = None
+        _PROXY_POOL["assigned"].clear()
+        _PROXY_POOL.setdefault("dead", set()).clear()
+    with _PROXY_FAIL["lock"]:
+        _PROXY_FAIL["n"] = 0
+        _PROXY_FAIL["disabled"] = False
+    return len(_load_proxy_pool())
+
+
 def _proxies(proxy):
     if not proxy:
         return None
@@ -1483,6 +1494,8 @@ def login(uid, pwd, region=None, proxy=None):
     """Proxy failsafe wrapper: proxy se login fail ho toh ek baar direct
     (bina proxy) try hota hai. Instabox/VPS par proxy port block ho toh
     bot band nahi hota — direct mode me chalta rehta hai."""
+    if proxy is None:
+        proxy = proxy_for(uid)
     try:
         return _login_once(uid, pwd, region, proxy)
     except Exception as e:
@@ -1751,35 +1764,32 @@ def send_workshop_api(jwt: str, workshop_code: str, api_url: str = "") -> dict:
 
 
 # ═══════════════════════════════════════════════════════════════════════
-#  Craftland Follow / Unfollow (CHINNU Match-Matched Protocol + Keys)
+#  Follow (STORMY-FX A-to-Z Protocol -> clientbp.freefireind.in/Follow)
 # ═══════════════════════════════════════════════════════════════════════
 def send_follow_action(jwt: str, target_uid: int, action: str = "follow",
                        region: str = "IND") -> dict:
-    """POST /Follow or /Unfollow using CHINNU region_client, AES_KEY/IV & BODY_KEYS."""
+    """POST /Follow using the exact STORMY-FX-VPS follow_client stack."""
     act = (action or "follow").strip().lower()
-    if act not in ("follow", "unfollow"):
-        raise ValueError("action must be 'follow' or 'unfollow'")
-    endpoint = "/Follow" if act == "follow" else "/Unfollow"
-    reg = (region or "IND").strip().upper()
-    base_url = region_client(reg)
-    host_hdr = base_url.replace("https://", "").replace("http://", "").split("/")[0]
-    url = f"{base_url}{endpoint}"
-    proto = _serialize({1: int(target_uid)})
-    headers = _workshop_headers(jwt)
-    headers["Host"] = host_hdr
+    if act != "follow":
+        raise ValueError("Only 'follow' action is supported (STORMY-FX parity)")
+    try:
+        from stormy_follow import constants as _sc, follow_client as _sfc
+        from stormy_follow.models import Session as _SSess
+    except ImportError:
+        from webapp.stormy_follow import constants as _sc, follow_client as _sfc
+        from webapp.stormy_follow.models import Session as _SSess
 
-    resp = None
-    for key_idx in range(len(BODY_KEYS)):
-        resp = requests.post(
-            url, headers=headers, data=encrypt_body(proto, key_idx),
-            timeout=20, verify=False)
-        if resp.status_code == 200:
-            break
-    if resp is None or resp.status_code != 200:
-        code = resp.status_code if resp is not None else "ERR"
-        raise RuntimeError(f"{endpoint} HTTP {code}")
-    root = parse_proto(resp.content)
-    val = _first(root, 1)
-    ok_res = True if val is None else bool(val)
-    return {"ok": ok_res, "status": resp.status_code,
-            "endpoint": endpoint, "base_url": base_url}
+    res = _sfc.follow(_SSess(jwt=jwt), int(target_uid))
+    if res.error is not None:
+        raise RuntimeError(f"{_sc.FOLLOW_PATH} network error: {res.error}")
+    if not res.http_ok():
+        raise RuntimeError(f"{_sc.FOLLOW_PATH} HTTP {res.status} {res.decoded}".strip())
+    return {
+        "ok": True,
+        "status": res.status,
+        "endpoint": _sc.FOLLOW_PATH,
+        "base_url": f"https://{_sc.FOLLOW_HOST}",
+        "decoded": res.decoded,
+        "fields": sorted(res.decoded.keys()) if isinstance(res.decoded, dict) else [],
+        "error": "",
+    }

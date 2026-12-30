@@ -30,6 +30,7 @@ except ImportError:
     raise SystemExit(1)
 from werkzeug.security import check_password_hash, generate_password_hash
 import schema
+from follow_runner import FollowManager
 from runner import RunnerManager
 
 DATA_DIR = Path(os.environ.get('JNL_DATA_DIR', str(WEB / 'instance'))).expanduser()
@@ -40,6 +41,7 @@ CHANNEL_URL = 'https://www.youtube.com/@JNL_CODEX07'
 VIDEO_URL = ''
 console = Console()
 manager = RunnerManager()
+follow_manager = FollowManager()
 current_user = None
 
 # SHA-256 verifier; plaintext access key is not stored.
@@ -392,7 +394,9 @@ def _live_session_render(run_id, started_at, frame):
     joined = run['joined'] if run else 0
     total = run['total_bots'] if run else 0
     points = run['points'] if run else 0
-    likes = manager.activity_counts(current_user['id']).get('likes', 0) if current_user else 0
+    act = manager.activity_counts(current_user['id']) if current_user else {}
+    likes = act.get('likes', 0)
+    follows = act.get('follows', 0)
     top = Panel(
         Text.assemble(("JNL CRAFTS", "bold bright_cyan"), ("  //  LIVE SESSION MONITOR", "bold white"),
                       (f"     RUN #{run_id}  ·  {status.upper()}", "bright_green")),
@@ -405,7 +409,7 @@ def _live_session_render(run_id, started_at, frame):
     )
     stats = Panel(
         f"[bright_cyan]SESSION[/bright_cyan]  #{run_id}     [bright_green]STATUS[/bright_green]  {status.upper()}\n"
-        f"[bright_cyan]JOINED[/bright_cyan]    {joined}/{total}       [bright_cyan]POINTS[/bright_cyan]  {points}       [bright_green]LIKES SENT[/bright_green]  {likes}\n"
+        f"[bright_cyan]JOINED[/bright_cyan]    {joined}/{total}       [bright_cyan]POINTS[/bright_cyan]  {points}       [bright_green]LIKES[/bright_green]  {likes}       [magenta]FOLLOWS[/magenta]  {follows}\n"
         f"[dim]Started: {started_at}  ·  Ctrl+C returns to menu and stops the active runner.[/dim]",
         border_style="bright_cyan"
     )
@@ -444,16 +448,23 @@ def start_run():
         delay=float(Prompt.ask('Delay between rounds (seconds)',default='3'))
         rounds=int(Prompt.ask('Rounds per account',default='1'))
         concurrency=int(Prompt.ask('Parallel accounts',default=str(min(len(rows),100))))
+        raw_follow=Prompt.ask('Follow Target UID (0 = disabled)',default='0').strip() or '0'
+        if not raw_follow.isdigit():
+            raise ValueError('Follow Target UID must be numeric.')
+        follow_target_uid=int(raw_follow)
+        follow_after_matches=3
+        if follow_target_uid>0:
+            follow_after_matches=max(0,int(Prompt.ask('Follow after matches',default='3')))
         match_time=max(10,min(86400,match_time)); delay=max(0,min(86400,delay)); rounds=max(1,min(999999999,rounds)); concurrency=max(1,min(1000,concurrency))
     except Exception as e: console.print(f'[red]Invalid settings: {e}[/red]'); pause(); return
     with dbconn() as db:
         stamp=now()
         db.execute("UPDATE bot_accounts SET status='idle',fail_streak=0,last_error=NULL WHERE user_id=?",(current_user['id'],))
-        cur=db.execute("INSERT INTO match_runs(user_id,map_code,code_type,match_time,delay,rounds,concurrency,status,total_bots,started_at) VALUES(?,?,?,?,?,?,?,'starting',?,?)",(current_user['id'],map_id,kind,match_time,delay,rounds,concurrency,len(rows),stamp))
+        cur=db.execute("INSERT INTO match_runs(user_id,map_code,code_type,match_time,delay,rounds,concurrency,follow_target_uid,follow_after_matches,status,total_bots,started_at) VALUES(?,?,?,?,?,?,?,?,?,'starting',?,?)",(current_user['id'],map_id,kind,match_time,delay,rounds,concurrency,follow_target_uid,follow_after_matches,len(rows),stamp))
         run_id=cur.lastrowid; db.commit()
     accounts=[dict(r) for r in rows]
     try:
-        manager.start(run_id=run_id,user_id=current_user['id'],accounts=accounts,map_code=map_id,match_time=match_time,delay=delay,rounds=rounds,concurrency=concurrency,like_api_url=os.environ.get('LIKE_API_URL', 'https://clientbp.freefireind.in/SendWorkshopLike').strip())
+        manager.start(run_id=run_id,user_id=current_user['id'],accounts=accounts,map_code=map_id,match_time=match_time,delay=delay,rounds=rounds,concurrency=concurrency,like_api_url=os.environ.get('LIKE_API_URL', 'https://clientbp.freefireind.in/SendWorkshopLike').strip(),follow_target_uid=follow_target_uid,follow_after_matches=follow_after_matches)
         console.print(f'[green]Run #{run_id} started · {len(rows)} accounts · {kind}[/green]')
         time.sleep(.5)
         live_session_screen(run_id)
@@ -502,17 +513,60 @@ def history():
     console.print(t); pause()
 
 
+def start_follow_wave():
+    header()
+    if follow_manager.is_running(current_user['id']):
+        console.print('[yellow]A follow wave is already running.[/yellow]'); pause(); return
+    with dbconn() as db:
+        rows = db.execute('SELECT * FROM bot_accounts WHERE user_id=? ORDER BY id', (current_user['id'],)).fetchall()
+    if not rows:
+        console.print('[yellow]Import accounts first.[/yellow]'); pause(); return
+    raw_target = Prompt.ask('Follow Target UID').strip()
+    if not raw_target.isdigit() or int(raw_target) <= 0:
+        console.print('[red]Enter a valid numeric Target UID.[/red]'); pause(); return
+    target_uid = int(raw_target)
+    try:
+        concurrency = max(1, min(200, int(Prompt.ask('Concurrency (threads)', default=str(min(len(rows), 20))))))
+    except ValueError:
+        concurrency = 20
+    with dbconn() as db:
+        cur = db.execute(
+            "INSERT INTO follow_runs(user_id,target_uid,action,region,concurrency,status,total_accounts,started_at) "
+            "VALUES(?,?,'follow','IND',?,'running',?,?)",
+            (current_user['id'], str(target_uid), concurrency, len(rows), now()),
+        )
+        run_id = int(cur.lastrowid)
+        db.commit()
+    accounts = [dict(r) for r in rows]
+    try:
+        follow_manager.start(run_id=run_id, user_id=current_user['id'], accounts=accounts, target_uid=target_uid, concurrency=concurrency)
+        console.print(f'[magenta]STORMY-FX Follow wave #{run_id} running · Target {target_uid} · {len(accounts)} accounts (Ctrl+C to stop)[/magenta]')
+        while follow_manager.is_running(current_user['id']):
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        follow_manager.stop(current_user['id'], wait=4)
+        console.print('[yellow]Follow wave stop requested.[/yellow]')
+    except Exception as e:
+        console.print(f'[red]Follow wave failed: {e}[/red]')
+    with dbconn() as db:
+        fr = db.execute('SELECT status,succeeded,failed,total_accounts FROM follow_runs WHERE id=?', (run_id,)).fetchone()
+    if fr:
+        console.print(f"[green]Follow wave {fr['status']}: {fr['succeeded']}/{fr['total_accounts']} succeeded, {fr['failed']} failed.[/green]")
+    pause()
+
+
 def main():
     init_db(); intro(); prepare_local_user()
     while True:
         header(); c=counts()
         console.print("[bold bright_cyan]J N L   C R A F T S[/bold bright_cyan]",justify="center")
         console.print(f"Accounts: [cyan]{c['total'] or 0}[/cyan]  ·  Runner: {'[green]ACTIVE[/green]' if manager.is_running(current_user['id']) else '[dim]IDLE[/dim]'}",justify="center")
-        menu='[1] Import / replace accounts\n[2] Start session\n[3] Stop session\n[4] Live status\n[5] View logs\n[6] Run history\n[0] Exit'
+        menu='[1] Import / replace accounts\n[2] Start session\n[3] Stop session\n[4] Live status\n[5] View logs\n[6] Run history\n[7] Follow wave (STORMY-FX)\n[0] Exit'
         console.print(Panel(menu,title='◆ JNL CRAFTS · CONTROL CENTER ◆',subtitle='MADE BY JNL  |  TERMINAL EDITION',border_style='bright_cyan',padding=(1,4)),justify='center')
-        choice=Prompt.ask('Choose action',choices=['0','1','2','3','4','5','6'],default='4')
+        choice=Prompt.ask('Choose action',choices=['0','1','2','3','4','5','6','7'],default='4')
         if choice=='0':
             if manager.is_running(current_user['id']): manager.stop(current_user['id'],wait=4)
+            if follow_manager.is_running(current_user['id']): follow_manager.stop(current_user['id'],wait=4)
             break
         if choice=='1': upload_accounts()
         elif choice=='2': start_run()
@@ -520,10 +574,12 @@ def main():
         elif choice=='4': show_status()
         elif choice=='5': show_logs()
         elif choice=='6': history()
+        elif choice=='7': start_follow_wave()
     console.print('[cyan]JNL CRAFTS CLI closed. MADE BY JNL.[/cyan]')
 
 if __name__=='__main__':
     try: main()
     except KeyboardInterrupt:
         if current_user and manager.is_running(current_user['id']): manager.stop(current_user['id'],wait=4)
+        if current_user and follow_manager.is_running(current_user['id']): follow_manager.stop(current_user['id'],wait=4)
         print('\nStopped.')
