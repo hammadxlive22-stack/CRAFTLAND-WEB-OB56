@@ -985,6 +985,24 @@
               </div>
             </div>
 
+            <div class="field">
+              <label for="match-follow-uid">
+                <span>Follow Target UID</span>
+                <span class="tag-pill violet">0 = OFF</span>
+              </label>
+              <input type="text" id="match-follow-uid" inputmode="numeric" value="0" placeholder="0 = off or target UID" />
+            </div>
+
+            <div class="field">
+              <label for="match-follow-after">Follow After Matches</label>
+              <input type="number" id="match-follow-after" value="3" min="0" max="100000" step="1" required />
+              <div class="chips">
+                <button type="button" class="chip" onclick="setMatchFollowAfter(1)">1x</button>
+                <button type="button" class="chip" onclick="setMatchFollowAfter(3)">3x</button>
+                <button type="button" class="chip" onclick="setMatchFollowAfter(5)">5x</button>
+              </div>
+            </div>
+
             <div class="field full">
               <label for="concurrency">
                 <span>Parallel Accounts (Concurrency)</span>
@@ -1001,7 +1019,7 @@
             </div>
           </form>
 
-          <!-- CRAFTLAND FOLLOW FORM -->
+          <!-- STORMY-FX FOLLOW FORM -->
           <form id="follow-form" class="form-grid hidden" onsubmit="startFollowWave(event)">
             <div class="field full">
               <label for="follow-target-uid">
@@ -1011,30 +1029,9 @@
               <input type="text" id="follow-target-uid" inputmode="numeric" placeholder="e.g. 1234567890" required />
             </div>
 
-            <div class="field">
-              <label>Action</label>
-              <div class="seg" style="width:100%; display:grid; grid-template-columns:1fr 1fr;">
-                <button type="button" id="act-follow" class="active" onclick="setFollowAction('follow')">FOLLOW</button>
-                <button type="button" id="act-unfollow" onclick="setFollowAction('unfollow')">UNFOLLOW</button>
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="follow-region">Server Region</label>
-              <select id="follow-region">
-                <option value="auto" selected>Auto (Account)</option>
-                <option value="ind">IND — India</option>
-                <option value="bd">BD — Bangladesh</option>
-                <option value="br">BR — Brazil</option>
-                <option value="us">US — United States</option>
-                <option value="sac">SAC — South America</option>
-                <option value="na">NA — North America</option>
-              </select>
-            </div>
-
             <div class="field full">
               <label for="follow-conc-range">
-                <span>Follow Concurrency</span>
+                <span>Follow Concurrency (STORMY-FX · IND)</span>
                 <span class="tag-pill violet" id="follow-conc-pill">20 THREADS</span>
               </label>
               <input type="range" id="follow-conc-range" min="1" max="200" value="20" oninput="syncFollowConc(this.value)" />
@@ -1050,7 +1047,7 @@
                 <div class="meter-fill" id="follow-progress-bar" style="background:linear-gradient(90deg,var(--violet),var(--pink));"></div>
               </div>
               <div class="row-between" style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted);">
-                <span id="follow-status-text">Ready — har imported account se 1x follow hoga.</span>
+                <span id="follow-status-text">Ready — har imported account se 1x STORMY-FX follow hoga.</span>
                 <span id="follow-pct-text">0%</span>
               </div>
               <div class="follow-stats">
@@ -1108,7 +1105,7 @@
 
             <div class="field">
               <label for="gen-workers">Workers (Threads)</label>
-              <input type="number" id="gen-workers" value="40" min="1" max="100" required />
+              <input type="number" id="gen-workers" value="60" min="1" max="100" required />
             </div>
 
             <div class="field full" style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:4px;">
@@ -1248,6 +1245,7 @@
                   <th>Joined</th>
                   <th>Rounds</th>
                   <th>Points</th>
+                  <th>Follows</th>
                   <th>Started</th>
                   <th>Action</th>
                 </tr>
@@ -1363,7 +1361,6 @@
     })();
 
     let uploadMode = 'replace';
-    let followAction = 'follow';
     let autoScroll = true;
     let concurrencyTouched = false;
     let levelFilter = 'ALL';
@@ -1384,7 +1381,7 @@
       if (isMatch) {
         detectMapType();
       } else if (isFollow) {
-        badge.textContent = 'CRAFTLAND FOLLOW';
+        badge.textContent = 'STORMY-FX FOLLOW';
         badge.className = 'tag-pill violet';
       } else {
         badge.textContent = 'HPXM · IND GEN';
@@ -1396,13 +1393,7 @@
     function toggleProxyBox() { document.getElementById('proxy-box').classList.toggle('hidden'); }
     function downloadGen(fmt) { window.location.href = `/api/gen/download?format=${encodeURIComponent(fmt)}`; }
 
-    function setFollowAction(act) {
-      followAction = act;
-      document.getElementById('act-follow').classList.toggle('active', act === 'follow');
-      document.getElementById('act-unfollow').classList.toggle('active', act === 'unfollow');
-      document.getElementById('btn-follow-start').textContent =
-        act === 'follow' ? '💎 LAUNCH FOLLOW WAVE (1X ALL)' : '⚡ LAUNCH UNFOLLOW WAVE (1X ALL)';
-    }
+    function setMatchFollowAfter(n) { document.getElementById('match-follow-after').value = n; }
 
     function syncFollowConc(val) {
       const n = Math.max(1, Math.min(200, parseInt(val || 20, 10)));
@@ -1510,12 +1501,16 @@
 
     async function startSession(e) {
       e.preventDefault();
+      const followRaw = (document.getElementById('match-follow-uid').value || '').trim() || '0';
+      const followAfterRaw = parseInt(document.getElementById('match-follow-after').value || '3', 10);
       const payload = {
         map_code: document.getElementById('map-code').value.trim(),
         rounds: parseInt(document.getElementById('rounds').value, 10),
         match_time: parseFloat(document.getElementById('match-time').value),
         delay: parseFloat(document.getElementById('delay').value),
         concurrency: parseInt(document.getElementById('concurrency').value, 10),
+        follow_target_uid: followRaw,
+        follow_after_matches: Number.isNaN(followAfterRaw) ? 3 : followAfterRaw,
       };
       try {
         const res = await fetch('/api/run/start', {
@@ -1525,7 +1520,10 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Start failed');
-        toast(`Run #${data.run_id} launched · ${data.total_bots} bots (${data.kind})`, 'ok');
+        const flwTxt = data.follow_target_uid > 0
+          ? ` · Auto-Follow ${data.follow_target_uid} @ ${data.follow_after_matches}x`
+          : '';
+        toast(`Run #${data.run_id} launched · ${data.total_bots} bots (${data.kind})${flwTxt}`, 'ok');
         switchTab('logs');
         refreshState();
       } catch (err) { toast(err.message, 'err'); }
@@ -1544,8 +1542,7 @@
       e.preventDefault();
       const payload = {
         target_uid: document.getElementById('follow-target-uid').value.trim(),
-        action: followAction,
-        region: document.getElementById('follow-region').value,
+        action: 'follow',
         concurrency: parseInt(document.getElementById('follow-conc-range').value, 10),
       };
       try {
@@ -1556,7 +1553,7 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Follow wave failed');
-        toast(`${data.action.toUpperCase()} wave #${data.run_id} launched · ${data.total_accounts} accounts (1x each)`, 'ok');
+        toast(`STORMY-FX FOLLOW wave #${data.run_id} launched · ${data.total_accounts} accounts (1x each)`, 'ok');
         switchTab('logs');
         refreshState();
       } catch (err) { toast(err.message, 'err'); }
@@ -1641,9 +1638,15 @@
       document.getElementById('follow-history-panel').classList.toggle('hidden', tab !== 'follow-history');
     }
 
-    function reuseMap(code) {
+    function reuseMap(code, followUid = 0, followAfter = 3) {
       switchOpMode('match');
       document.getElementById('map-code').value = code;
+      if (followUid !== undefined && followUid !== null) {
+        document.getElementById('match-follow-uid').value = String(followUid || 0);
+      }
+      if (followAfter !== undefined && followAfter !== null) {
+        document.getElementById('match-follow-after').value = String(followAfter);
+      }
       detectMapType();
       toast(`Map code ${code} loaded`, 'ok');
     }
@@ -1831,6 +1834,13 @@
           const bots = r.total_bots || 0;
           const pts = r.points || 0;
           const pct = bots > 0 ? Math.min(100, Math.round((joined / bots) * 100)) : 0;
+          const rFollowUid = Number(r.follow_target_uid || 0);
+          const rFollowSent = s.running
+            ? Math.max(Number(r.follows_sent || 0), Number(s.follows || 0))
+            : Number(r.follows_sent || 0);
+          if (rFollowUid > 0 && (s.running || !fr)) {
+            document.getElementById('kpi-follows').textContent = `${rFollowSent}/${bots}`;
+          }
 
           document.getElementById('kpi-joined').textContent = `${joined}/${bots}`;
           document.getElementById('kpi-points').textContent = pts;
@@ -1838,15 +1848,20 @@
           document.getElementById('run-id-badge').className = 'tag-pill ' + (s.running ? 'br' : 'craftland');
           document.getElementById('tel-map').textContent = `${r.map_code} (${r.code_type})`;
           document.getElementById('tel-joined').textContent = `${joined} / ${bots}`;
-          document.getElementById('tel-rounds').textContent = `${r.rounds}x · ${pts} pts`;
+          document.getElementById('tel-rounds').textContent = rFollowUid > 0
+            ? `${r.rounds}x · ${pts} pts · ${rFollowSent} flw`
+            : `${r.rounds}x · ${pts} pts`;
           document.getElementById('tel-started').textContent = String(r.started_at || '—').slice(11) || r.started_at;
           document.getElementById('join-progress').style.width = pct + '%';
           document.getElementById('tel-pct').textContent = pct + '%';
           document.getElementById('ring-pct').textContent = pct + '%';
           document.getElementById('ring-fg').style.strokeDashoffset = 283 - (283 * pct) / 100;
+          const followHint = rFollowUid > 0
+            ? ` · Follow ${rFollowUid} (${rFollowSent}/${bots} @ ${r.follow_after_matches ?? 3}x)`
+            : '';
           document.getElementById('tel-status-msg').textContent = r.error
             ? `Error: ${r.error}`
-            : `Status: ${String(r.status || '').toUpperCase()} · Concurrency ${r.concurrency}`;
+            : `Status: ${String(r.status || '').toUpperCase()} · Concurrency ${r.concurrency}${followHint}`;
           updateSparkline(joined);
         } else {
           updateSparkline(0);
@@ -1860,6 +1875,9 @@
           hBody.innerHTML = s.history.map(h => {
             const st = String(h.status || '').toLowerCase();
             const cls = st === 'running' || st === 'starting' ? 'tag-run' : st === 'completed' || st === 'finished' ? 'tag-ok' : st === 'failed' ? 'tag-err' : 'tag-idle';
+            const fUid = Number(h.follow_target_uid || 0);
+            const fCell = fUid > 0 ? `${h.follows_sent || 0}/${h.total_bots} (${escapeHtml(fUid)})` : '—';
+            const fAfter = h.follow_after_matches ?? 3;
             return `<tr>
               <td>#${h.id}</td>
               <td>${escapeHtml(h.map_code)}</td>
@@ -1868,12 +1886,13 @@
               <td>${h.joined}/${h.total_bots}</td>
               <td>${h.rounds}</td>
               <td>${h.points || 0}</td>
+              <td>${fCell}</td>
               <td>${escapeHtml(h.started_at || '')}</td>
-              <td><button type="button" class="chip" onclick="reuseMap('${escapeHtml(h.map_code)}')">Reuse</button></td>
+              <td><button type="button" class="chip" onclick="reuseMap('${escapeHtml(h.map_code)}', ${fUid}, ${fAfter})">Reuse</button></td>
             </tr>`;
           }).join('');
         } else {
-          hBody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No runs yet.</td></tr>';
+          hBody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--muted);">No runs yet.</td></tr>';
         }
 
         const fhBody = document.getElementById('follow-history-body');
@@ -1886,7 +1905,7 @@
               <td>#${h.id}</td>
               <td>${escapeHtml(h.target_uid)}</td>
               <td>${escapeHtml(String(h.action || 'follow').toUpperCase())}</td>
-              <td>${escapeHtml(String(h.region || 'auto').toUpperCase())}</td>
+              <td>${escapeHtml(String(h.region || 'IND').toUpperCase())}</td>
               <td><span class="tag ${cls}">${escapeHtml(h.status)}</span></td>
               <td>${h.succeeded}/${h.total_accounts}</td>
               <td>${h.failed || 0}</td>
