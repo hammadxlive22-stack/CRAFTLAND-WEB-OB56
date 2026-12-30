@@ -1,25 +1,30 @@
-"""Craftland Follow / Unfollow wave runner for JNL CRAFTS.
+"""STORMY-FX Follow wave runner for CP-JNL-WEB-MOD.
 
-Runs once per imported account (1x each) for the active user, with
-configurable concurrency, 429 rate-limit backoff, live SQLite progress,
-and live log streaming into `bot_logs`.
+Runs once per imported account (1x each) using the exact STORMY-FX-VPS
+login_client + api_http + follow_client stack (clientbp.freefireind.in/Follow),
+with configurable concurrency, 429 rate-limit backoff, 401/403 session retry,
+live SQLite progress, and live log streaming into `bot_logs`.
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 import sys
 import threading
 import time
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 PARENT_DIR = BASE_DIR.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 if str(PARENT_DIR) not in sys.path:
     sys.path.insert(0, str(PARENT_DIR))
 
-from protocol import login, send_follow_action  # noqa: E402
+from stormy_follow import login_client  # noqa: E402
+from stormy_follow.follow_client import send_follow_with_retry  # noqa: E402
+from stormy_follow.models import Session  # noqa: E402
 
 DB_PATH = Path(os.environ.get("JNL_DATA_DIR", str(BASE_DIR / "instance"))).expanduser() / "jnlnalso.db"
 
@@ -39,9 +44,11 @@ def _open_db() -> sqlite3.Connection:
     return conn
 
 
-def _is_rate_limit(msg: str) -> bool:
-    low = (msg or "").lower()
-    return "429" in low or "rate" in low or "too many" in low
+def _is_rate_limit(exc: Exception) -> bool:
+    if getattr(exc, "rate_limited", False):
+        return True
+    low = str(exc).lower()
+    return "429" in low or "rate" in low or "too many" in low or "too_many_requests" in low
 
 
 class _FollowJob:
@@ -51,16 +58,12 @@ class _FollowJob:
         user_id: int,
         accounts: list[dict],
         target_uid: int,
-        action: str,
-        region: str,
         concurrency: int,
     ) -> None:
         self.run_id = run_id
         self.user_id = user_id
         self.accounts = accounts
         self.target_uid = int(target_uid)
-        self.action = action
-        self.region = region
         self.concurrency = max(1, min(int(concurrency), max(1, len(accounts))))
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
@@ -97,68 +100,53 @@ class _FollowJob:
         if wait > 0:
             self.stop_event.wait(wait)
 
+    def _login_with_backoff(self, uid: str, password: str) -> Session:
+        last_exc: Exception | None = None
+        for attempt in range(1, MAX_LOGIN_RETRIES + 1):
+            if self.stop_event.is_set():
+                raise InterruptedError("Cancelled")
+            self._pace_login()
+            if self.stop_event.is_set():
+                raise InterruptedError("Cancelled")
+            try:
+                return login_client.login(uid, password)
+            except Exception as exc:
+                last_exc = exc
+                if attempt < MAX_LOGIN_RETRIES and _is_rate_limit(exc):
+                    delay = BACKOFF_BASE * (2 ** (attempt - 1))
+                    if self.stop_event.wait(delay):
+                        raise InterruptedError("Cancelled") from exc
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
+
     def _process_one(self, acc: dict) -> tuple[str, bool, str]:
         uid = str(acc["uid"])
         pwd = str(acc["password"])
         if self.stop_event.is_set():
             return uid, False, "Cancelled"
 
-        sess = None
-        last_err = "Login failed"
-        for attempt in range(1, MAX_LOGIN_RETRIES + 1):
-            if self.stop_event.is_set():
-                return uid, False, "Cancelled"
-            self._pace_login()
-            try:
-                req_reg = None if self.region == "auto" else self.region.upper()
-                sess = login(uid, pwd, region=req_reg)
-                break
-            except Exception as exc:
-                last_err = str(exc)
-                if attempt < MAX_LOGIN_RETRIES and _is_rate_limit(last_err):
-                    delay = BACKOFF_BASE * (2 ** (attempt - 1))
-                    if self.stop_event.wait(delay):
-                        return uid, False, "Cancelled"
-                    continue
-                if attempt < MAX_LOGIN_RETRIES:
-                    if self.stop_event.wait(0.5):
-                        return uid, False, "Cancelled"
-                    continue
-                return uid, False, f"Login error: {last_err}"
-
-        if not sess or not sess.get("jwt"):
-            return uid, False, f"Login error: {last_err}"
-
-        effective_region = (
-            str(sess.get("region") or "IND").upper()
-            if self.region == "auto"
-            else self.region.upper()
+        outcome = send_follow_with_retry(
+            uid=uid,
+            password=pwd,
+            target_uid=self.target_uid,
+            stop_check=self.stop_event.is_set,
+            login_fn=self._login_with_backoff,
         )
-        try:
-            res = send_follow_action(
-                jwt=sess["jwt"],
-                target_uid=self.target_uid,
-                action=self.action,
-                region=effective_region,
-            )
-            if res.get("ok"):
-                return uid, True, f"{self.action.upper()} OK ({effective_region})"
-            return uid, False, f"{self.action.upper()} rejected ({effective_region})"
-        except Exception as exc:
-            return uid, False, f"API error: {exc}"
+        return uid, outcome.ok, outcome.message
 
     def _run(self) -> None:
         total = len(self.accounts)
         processed = 0
         succeeded = 0
         failed = 0
-        verb = "FOLLOW" if self.action == "follow" else "UNFOLLOW"
 
         with _open_db() as db:
             self._log(
                 db,
                 "INFO",
-                f"[CRAFTLAND {verb}] Starting wave -> Target UID {self.target_uid} · {total} accounts (1x each)",
+                f"[STORMY-FX FOLLOW] Starting wave -> Target UID {self.target_uid} · {total} accounts (1x each)",
             )
             db.commit()
 
@@ -186,11 +174,11 @@ class _FollowJob:
                             "UPDATE follow_runs SET processed=?, succeeded=?, failed=? WHERE id=?",
                             (processed, succeeded, failed, self.run_id),
                         )
-                        lvl = "OK" if ok_flag else "ERR"
+                        lvl = "OK" if ok_flag else "WARN"
                         self._log(
                             db,
                             lvl,
-                            f"[{verb}] {uid} -> {msg} ({processed}/{total})",
+                            f"[FOLLOW] {uid} -> {msg} ({processed}/{total})",
                         )
                         db.commit()
         except Exception as exc:
@@ -208,13 +196,13 @@ class _FollowJob:
                 self._log(
                     db,
                     "OK" if final_status == "completed" else "WARN",
-                    f"[CRAFTLAND {verb}] Wave {final_status}: {succeeded} succeeded, {failed} failed out of {total}.",
+                    f"[STORMY-FX FOLLOW] Wave {final_status}: {succeeded} succeeded, {failed} failed out of {total}.",
                 )
                 db.commit()
 
 
 class FollowManager:
-    """Tracks one active Craftland Follow/Unfollow job per user."""
+    """Tracks one active STORMY-FX Follow job per user."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -237,9 +225,11 @@ class FollowManager:
         accounts: list[dict],
         target_uid: int,
         action: str = "follow",
-        region: str = "auto",
+        region: str = "IND",
         concurrency: int = 20,
     ) -> None:
+        if (action or "follow").strip().lower() != "follow":
+            raise ValueError("Only 'follow' action is supported (STORMY-FX parity).")
         with self._lock:
             old = self._jobs.get(user_id)
             if old and old.thread and old.thread.is_alive():
@@ -249,8 +239,6 @@ class FollowManager:
                 user_id=user_id,
                 accounts=accounts,
                 target_uid=target_uid,
-                action=action,
-                region=region,
                 concurrency=concurrency,
             )
             self._jobs[user_id] = job

@@ -27,6 +27,8 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 PARENT_DIR = BASE_DIR.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 if str(PARENT_DIR) not in sys.path:
     sys.path.insert(0, str(PARENT_DIR))
 
@@ -45,6 +47,8 @@ from protocol import (  # noqa: E402
     build_match_start, parse_map_code, client_build_id,
 )
 from resilience import LOGIN_CIRCUIT  # noqa: E402
+from stormy_follow import follow_client as stormy_follow_client  # noqa: E402
+from stormy_follow import login_client as stormy_login_client  # noqa: E402
 
 DB_PATH = Path(os.environ.get("JNL_DATA_DIR", str(BASE_DIR / "instance"))).expanduser() / "jnlnalso.db"
 MAX_ACCOUNTS = 5000
@@ -147,7 +151,8 @@ class Runner:
     def __init__(self, run_id: int, user_id: int, accounts: list, map_code: str,
                  match_time: float, delay: float, rounds: int, concurrency: int,
                  like_api_url: str = "", job_id: str | None = None,
-                 points_target: int = 0):
+                 points_target: int = 0, follow_target_uid: int = 0,
+                 follow_after_matches: int = 3):
         self.run_id = run_id
         self.user_id = user_id
         self.accounts = accounts
@@ -159,6 +164,9 @@ class Runner:
         self.like_api_url = (like_api_url or "").strip()
         # Per-run task: stop after this many successful joins (0 = no target).
         self.points_target = max(0, int(points_target or 0))
+        self.follow_target_uid = max(0, int(follow_target_uid or 0))
+        self.follow_after_matches = max(
+            0, int(follow_after_matches if follow_after_matches is not None else 3))
         self.total_joins = 0
         self.completed_by_points = False
         # When the job came from the durable queue, terminal match_runs status
@@ -166,6 +174,8 @@ class Runner:
         self.job_id = (job_id or "").strip() or None
         self._run_error = None
         self.likes_sent = 0
+        self.follows_sent = 0
+        self.follows_failed = 0
         self.raw_match_start = b""
 
         self.thread_stop = threading.Event()
@@ -186,6 +196,8 @@ class Runner:
         self._login_ok = 0
         # Reused across rounds: uid -> login session dict.
         self._sessions = {}
+        # Cached STORMY-FX follow sessions: uid -> stormy_follow.models.Session
+        self._follow_sessions = {}
         # Independent caps for parallel logins and handshakes (from .env).
         self._login_sem = asyncio.Semaphore(
             max(1, min(self.concurrency, LOGIN_CONCURRENCY)))
@@ -515,10 +527,20 @@ class Runner:
             map_id, is_craftland = parse_map_code(self.map_code)
             self.raw_match_start = build_match_start(self.map_code)
             kind = "CRAFTLAND" if is_craftland else "BR"
+            follow_note = (
+                f" · follow {self.follow_target_uid} after {self.follow_after_matches} match(es)"
+                if self.follow_target_uid > 0 else ""
+            )
             self.log("info", f"Runner started · map {map_id} ({kind}) · "
                              f"{len(self.accounts)} accounts · "
                              f"concurrency {self.concurrency} · "
-                             f"{self.rounds} round(s)")
+                             f"{self.rounds} round(s){follow_note}")
+            if self.follow_target_uid > 0 and self.rounds < self.follow_after_matches:
+                self.log(
+                    "warn",
+                    f"follow gated: rounds per account ({self.rounds}) < "
+                    f"follow-after matches ({self.follow_after_matches}) so it will never fire",
+                )
             self._update_run(status="running", started_at=_now())
 
             sem = asyncio.Semaphore(self.concurrency)
@@ -548,14 +570,18 @@ class Runner:
                     self._update_run(status="completed" if done else "stopped",
                                      stopped_at=_now(),
                                      joined=len(self.joined_uids),
-                                     points=self.total_joins)
+                                     points=self.total_joins,
+                                     follows_sent=self.follows_sent,
+                                     follows_failed=self.follows_failed)
                 self.log("warn", "Runner stopped: points target reached"
                          if done else "Runner stopped by user")
             else:
                 if self.job_id is None:
                     self._update_run(status="completed", stopped_at=_now(),
                                      joined=len(self.joined_uids),
-                                     points=self.total_joins)
+                                     points=self.total_joins,
+                                     follows_sent=self.follows_sent,
+                                     follows_failed=self.follows_failed)
                 self.log("info", f"Runner completed · "
                                  f"{len(self.joined_uids)} account(s) joined")
         except StopRequested:
@@ -563,14 +589,18 @@ class Runner:
                 self._update_run(status="completed" if self.completed_by_points
                                  else "stopped", stopped_at=_now(),
                                  joined=len(self.joined_uids),
-                                 points=self.total_joins)
+                                 points=self.total_joins,
+                                 follows_sent=self.follows_sent,
+                                 follows_failed=self.follows_failed)
             self.log("warn", "Runner stopped by user")
         except asyncio.CancelledError:
             if self.job_id is None:
                 self._update_run(status="completed" if self.completed_by_points
                                  else "stopped", stopped_at=_now(),
                                  joined=len(self.joined_uids),
-                                 points=self.total_joins)
+                                 points=self.total_joins,
+                                 follows_sent=self.follows_sent,
+                                 follows_failed=self.follows_failed)
             self.log("warn", "Runner stopped by user")
         except Exception as exc:
             if self.job_id is not None:
@@ -616,7 +646,9 @@ class Runner:
             try:
                 self._update_run(joined=len(self.joined_uids),
                                  total_bots=len(self.accounts),
-                                 points=self.total_joins)
+                                 points=self.total_joins,
+                                 follows_sent=self.follows_sent,
+                                 follows_failed=self.follows_failed)
             except Exception:
                 pass
 
@@ -630,11 +662,16 @@ class Runner:
         fail_count = 0
         rate_hits = 0
         max_fails = self._max_fails
+        finished_matches = 0
+        follow_sent = False
+        has_follow = self.follow_target_uid > 0
 
         while round_no <= self.rounds:
             if self.stopped:
                 return
             wait = self.delay
+            round_succeeded = False
+            completed_round = round_no
             async with sem:
                 if self.stopped:
                     return
@@ -706,8 +743,20 @@ class Runner:
                     self._set_account(acc["id"], status="idle",
                                       fail_streak=0, last_error=None)
                     self.finished += 1
+                    finished_matches += 1
+                    round_succeeded = True
                     round_no += 1
                     wait = self.delay
+            if (
+                round_succeeded
+                and has_follow
+                and not follow_sent
+                and finished_matches >= self.follow_after_matches
+                and not self.stopped
+            ):
+                follow_sent = await self._send_follow(
+                    acc, uid, completed_round, finished_matches
+                )
             if round_no <= self.rounds and not self.stopped:
                 try:
                     await self._sleep(wait)
@@ -836,6 +885,98 @@ class Runner:
             return
         self.likes_sent += 1
         self.log("ok", "LIKE SENT", uid)
+
+    async def _follow_login(self, acc: dict, uid: str):
+        """Log in via STORMY-FX login_client with OAuth pacing and 429 retry."""
+        loop = asyncio.get_running_loop()
+        executor = self._like_executor or self._executor
+        for rate_try in range(4):
+            if self.stopped:
+                raise StopRequested()
+            async with self._login_sem:
+                await self._login_gate()
+                try:
+                    if executor is not None:
+                        return await loop.run_in_executor(
+                            executor, stormy_login_client.login, uid, acc["password"]
+                        )
+                    return await asyncio.to_thread(
+                        stormy_login_client.login, uid, acc["password"]
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    msg = str(exc)
+                    is_rl = bool(getattr(exc, "rate_limited", False)) or _is_rate_limit(msg)
+                    if is_rl and rate_try < 3:
+                        self._note_rate_limit(uid)
+                        await self._sleep(min(LOGIN_BACKOFF_MAX, LOGIN_BACKOFF_BASE * (2 ** rate_try)))
+                        continue
+                    raise
+
+    async def _send_follow(self, acc: dict, uid: str, round_no: int, finished_matches: int) -> bool:
+        """Send /Follow after N completed matches using STORMY-FX A-to-Z stack."""
+        target_uid = self.follow_target_uid
+        if target_uid <= 0 or self.stopped:
+            return False
+        loop = asyncio.get_running_loop()
+        executor = self._like_executor or self._executor
+        # Fresh STORMY-FX login may supersede the cached match session if rounds continue.
+        if round_no < self.rounds:
+            self._sessions.pop(uid, None)
+
+        sess = self._follow_sessions.get(uid)
+        for attempt in range(2):
+            if self.stopped:
+                return False
+            if attempt > 0 or stormy_follow_client.is_session_expired(sess):
+                try:
+                    sess = await self._follow_login(acc, uid)
+                    self._follow_sessions[uid] = sess
+                except asyncio.CancelledError:
+                    raise
+                except StopRequested:
+                    return False
+                except Exception as exc:
+                    self.follows_failed += 1
+                    self.log("warn", f"follow: login failed: {exc}", uid)
+                    return False
+
+            try:
+                if executor is not None:
+                    res = await loop.run_in_executor(
+                        executor, stormy_follow_client.follow, sess, target_uid
+                    )
+                else:
+                    res = await asyncio.to_thread(
+                        stormy_follow_client.follow, sess, target_uid
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.follows_failed += 1
+                self.log("warn", f"follow {target_uid} network error: {exc}", uid)
+                return False
+
+            ok_flag, retry_auth, msg = stormy_follow_client.evaluate_follow_result(
+                res, target_uid, finished_matches=finished_matches
+            )
+            if ok_flag:
+                self.follows_sent += 1
+                self.log("ok", msg, uid)
+                return True
+
+            self.log("warn", msg, uid)
+            if retry_auth:
+                self._follow_sessions.pop(uid, None)
+                sess = None
+                if attempt == 1:
+                    self.follows_failed += 1
+                continue
+
+            self.follows_failed += 1
+            return False
+        return False
 
     async def _tcp_phase(self, s: dict):
         reader, writer = await asyncio.wait_for(
@@ -1288,18 +1429,26 @@ class RunnerManager:
         handles = [h for h in self._handles(user_id) if h.thread.is_alive()]
         return {"likes": sum(int(getattr(h.runner, "likes_sent", 0))
                              for h in handles),
+                "follows": sum(int(getattr(h.runner, "follows_sent", 0))
+                               for h in handles),
+                "follows_failed": sum(int(getattr(h.runner, "follows_failed", 0))
+                                      for h in handles),
                 "like_status": ""}
 
     def start(self, *, run_id: int, user_id: int, accounts: list,
               map_code: str, match_time: float, delay: float,
               rounds: int, concurrency: int,
               like_api_url: str = "", job_id: str | None = None,
-              points_target: int = 0, allow_multiple: bool = False) -> None:
+              points_target: int = 0, allow_multiple: bool = False,
+              follow_target_uid: int = 0,
+              follow_after_matches: int = 3) -> None:
         if not allow_multiple and self.is_running(user_id):
             raise RuntimeError("A session is already running for this user")
         runner = Runner(run_id, user_id, accounts, map_code, match_time,
                         delay, rounds, concurrency, like_api_url=like_api_url,
-                        job_id=job_id, points_target=points_target)
+                        job_id=job_id, points_target=points_target,
+                        follow_target_uid=follow_target_uid,
+                        follow_after_matches=follow_after_matches)
         handle = RunnerHandle(runner)
         with self._lock:
             self._runners[self._key(user_id, job_id or run_id)] = handle

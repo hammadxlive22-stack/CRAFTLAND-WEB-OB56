@@ -414,7 +414,7 @@ def _throttle_clear():
 
 _REG_GATE_LOCK = threading.Lock()
 _REG_LAST_TS = 0.0
-_REG_MIN_GAP = 3.0            # old-gen pacing: direct registers never burst
+_REG_MIN_GAP = 0.5            # fast pacing for direct registers
 
 
 def _register_gate():
@@ -1919,7 +1919,7 @@ ALL_SERVERS = ["IND", "BR", "USA", "ID", "TH", "VN", "ME", "SG", "PK", "BD",
 
 
 def generate_batch(count: int, region: str = "BD", workers: int = WORKER_COUNT,
-                   stop_evt=None) -> list:
+                   stop_evt=None, on_account=None) -> list:
     """Threaded batch generator. Ids are created ONLY for the requested region.
 
     ALL mode uses a queue with exactly one token per server, so a 15-id batch
@@ -1935,7 +1935,7 @@ def generate_batch(count: int, region: str = "BD", workers: int = WORKER_COUNT,
     base = list(ALL_SERVERS) if all_mode else [str(region or "BD").upper()]
     queue = [base[i % len(base)] for i in range(max(0, int(count)))]
     involved = list(ALL_SERVERS) if all_mode else [str(region or "BD").upper()]
-    eff_workers = 10 if any(not _direct_ok(r) for r in involved) else workers
+    eff_workers = workers
     strikes = {}
     strike_lock = threading.Lock()
 
@@ -1992,12 +1992,19 @@ def generate_batch(count: int, region: str = "BD", workers: int = WORKER_COUNT,
                 acc = None
                 time.sleep(_throttle_pause(e) or 0.3)
             if acc:
+                added = False
                 with lock:
                     if len(results) < count:
                         results.append(acc)
+                        added = True
                         with _PROXY_LOCK:
                             _DEMAND[reg] = max(0, _DEMAND.get(reg, 0) - 1)
                         _emit(f"[\u2713 {len(results)}/{count}] {acc['region']} | UID: {acc['uid']} | ID: {acc['account_id']} | {acc['nickname']}")
+                if added and on_account is not None:
+                    try:
+                        on_account(acc)
+                    except Exception:
+                        pass
             else:
                 with _PROXY_LOCK:
                     _DEMAND[reg] = max(0, _DEMAND.get(reg, 0) - 1)
@@ -2006,7 +2013,7 @@ def generate_batch(count: int, region: str = "BD", workers: int = WORKER_COUNT,
                 with lock:
                     if len(results) < count:
                         queue.append(reg)
-                time.sleep(0.3)
+                time.sleep(0.1)
 
     threads = [threading.Thread(target=worker, daemon=True) for _ in range(max(1, min(eff_workers, max(count, 1))))]
     try:

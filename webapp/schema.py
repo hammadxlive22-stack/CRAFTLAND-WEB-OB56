@@ -106,7 +106,11 @@ CREATE TABLE IF NOT EXISTS match_runs (
     likes_sent       INTEGER NOT NULL DEFAULT 0,
     queued_at        TEXT,
     points           INTEGER NOT NULL DEFAULT 0,
-    points_target    INTEGER NOT NULL DEFAULT 0
+    points_target    INTEGER NOT NULL DEFAULT 0,
+    follow_target_uid    INTEGER NOT NULL DEFAULT 0,
+    follow_after_matches INTEGER NOT NULL DEFAULT 3,
+    follows_sent         INTEGER NOT NULL DEFAULT 0,
+    follows_failed       INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS bot_logs (
@@ -350,6 +354,10 @@ _MATCH_RUN_COLUMNS = (
     ("queued_at", "TEXT"),
     ("points", "INTEGER NOT NULL DEFAULT 0"),
     ("points_target", "INTEGER NOT NULL DEFAULT 0"),
+    ("follow_target_uid", "INTEGER NOT NULL DEFAULT 0"),
+    ("follow_after_matches", "INTEGER NOT NULL DEFAULT 3"),
+    ("follows_sent", "INTEGER NOT NULL DEFAULT 0"),
+    ("follows_failed", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 _INDEXES = (

@@ -27,10 +27,10 @@ import midx_guestgen as g  # noqa: E402
 DB_PATH = Path(os.environ.get("JNL_DATA_DIR", str(BASE_DIR / "instance"))).expanduser() / "jnlnalso.db"
 
 MODE_CFG = {
-    "safe": {"name": "SAFE", "workers": 10},
-    "balanced": {"name": "BALANCED", "workers": 20},
-    "fast": {"name": "FAST", "workers": 30},
-    "turbo": {"name": "TURBO", "workers": 40},
+    "safe": {"name": "SAFE", "workers": 15},
+    "balanced": {"name": "BALANCED", "workers": 30},
+    "fast": {"name": "FAST", "workers": 45},
+    "turbo": {"name": "TURBO", "workers": 60},
 }
 
 
@@ -120,63 +120,63 @@ class _GenJob:
 
         results: list[dict] = []
         seen_uids: set[str] = set()
+        save_lock = threading.Lock()
         failed = 0
         final_status = "completed"
         err_msg = None
 
+        def _on_acc(acc: dict) -> None:
+            uid = str(acc.get("uid") or "").strip()
+            pwd = str(acc.get("password") or acc.get("pass") or "").strip()
+            name = str(acc.get("name") or "").strip()
+            if not uid or not pwd:
+                return
+            with save_lock:
+                if uid in seen_uids or len(results) >= self.count:
+                    return
+                seen_uids.add(uid)
+                results.append(acc)
+                cur_n = len(results)
+            stamp = _now()
+            with _open_db() as db:
+                db.execute(
+                    "INSERT INTO bot_accounts(user_id,uid,password,status,created_at,updated_at) "
+                    "VALUES(?,?,?,'idle',?,?) "
+                    "ON CONFLICT(user_id,uid) DO UPDATE SET password=excluded.password, "
+                    "status='idle', fail_streak=0, last_error=NULL, updated_at=excluded.updated_at",
+                    (self.user_id, uid, pwd, stamp, stamp),
+                )
+                if cur_n % 10 == 0 or cur_n >= self.count:
+                    db.execute(
+                        "UPDATE gen_runs SET created=?, failed=?, accounts_json=? WHERE id=?",
+                        (cur_n, failed, json.dumps(results), self.run_id),
+                    )
+                else:
+                    db.execute(
+                        "UPDATE gen_runs SET created=?, failed=? WHERE id=?",
+                        (cur_n, failed, self.run_id),
+                    )
+                self._log(
+                    db,
+                    "OK",
+                    f"[GEN {cur_n}/{self.count}] UID:{uid} · Name:{name} · Pass:{pwd} ({acc.get('region') or self.region})",
+                )
+                db.commit()
+
         try:
             while len(results) < self.count and not self.stop_event.is_set():
                 need = self.count - len(results)
-                chunk = min(25, max(need, 5))
-                batch = g.generate_batch(
-                    chunk,
+                g.generate_batch(
+                    need,
                     self.region,
                     workers=self.workers,
                     stop_evt=self.stop_event,
-                ) or []
-
-                if not batch:
+                    on_account=_on_acc,
+                )
+                if len(results) < self.count and not self.stop_event.is_set():
                     failed += 1
-                    with _open_db() as db:
-                        db.execute(
-                            "UPDATE gen_runs SET failed=? WHERE id=?",
-                            (failed, self.run_id),
-                        )
-                        self._log(db, "WARN", "[HPX/OKK GEN] Batch returned 0 accounts, retrying...")
-                        db.commit()
-                    if self.stop_event.wait(1.0):
+                    if self.stop_event.wait(0.3):
                         break
-                    continue
-
-                stamp = _now()
-                with _open_db() as db:
-                    for acc in batch:
-                        if len(results) >= self.count:
-                            break
-                        uid = str(acc.get("uid") or "").strip()
-                        pwd = str(acc.get("password") or acc.get("pass") or "").strip()
-                        name = str(acc.get("name") or "").strip()
-                        if not uid or not pwd or uid in seen_uids:
-                            continue
-                        seen_uids.add(uid)
-                        results.append(acc)
-                        db.execute(
-                            "INSERT INTO bot_accounts(user_id,uid,password,status,created_at,updated_at) "
-                            "VALUES(?,?,?,'idle',?,?) "
-                            "ON CONFLICT(user_id,uid) DO UPDATE SET password=excluded.password, "
-                            "status='idle', fail_streak=0, last_error=NULL, updated_at=excluded.updated_at",
-                            (self.user_id, uid, pwd, stamp, stamp),
-                        )
-                        self._log(
-                            db,
-                            "OK",
-                            f"[GEN {len(results)}/{self.count}] UID:{uid} · Name:{name} · Pass:{pwd} ({acc.get('region') or self.region})",
-                        )
-                    db.execute(
-                        "UPDATE gen_runs SET created=?, failed=?, accounts_json=? WHERE id=?",
-                        (len(results), failed, json.dumps(results), self.run_id),
-                    )
-                    db.commit()
         except Exception as exc:
             final_status = "failed"
             err_msg = str(exc)
